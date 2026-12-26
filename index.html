@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Κοστολόγιο</title>
+<meta name="description" content="Κόστος συνταγών και παραγγελίες προμηθευτών">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script>
+// Runs before the page is drawn, so the wrong theme never flashes. Follows the device until the person picks a theme.
+const THEME_KEY = 'kostologio-theme', deviceDark = matchMedia('(prefers-color-scheme: dark)');
+let theme = null;
+try { theme = localStorage.getItem(THEME_KEY); } catch {}
+function applyTheme() {
+  const dark = theme ? theme === 'dark' : deviceDark.matches;
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name=theme-color]').content = dark ? '#1c1d20' : '#ffffff';
+  const b = document.querySelector('#theme');
+  if (b) b.title = b.ariaLabel = dark ? 'Φωτεινό θέμα' : 'Σκούρο θέμα';
+}
+applyTheme();
+deviceDark.addEventListener('change', applyTheme);
+</script>
+<style>
+/* Look: plain white page, one typeface, thin pale-blue rules. The logo carries the character. */
+:root{
+  color-scheme:light;
+  --card:#fff; --ink:#1f1f21; --soft:#63676e; --rule:#dde8f1; --field:#f3f6f9; --field-line:#dfe5eb;
+  --blue:#2a5f93; --on-ink:#fff; --tint:#f1f6fb; --mark:#d6e7f5; --accent:#e08a82; --bad:#b0352c; --warn:#8f4a12; --toast-act:#ffbdb5; --gut:20px;
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --card:#1c1d20; --ink:#f0f0ee; --soft:#abaeb5; --rule:#34393f; --field:#282a2f; --field-line:#3a3e45;
+  --blue:#9cc8f0; --on-ink:#1f1f21; --tint:#26292e; --mark:#3f5f7b; --accent:#d0817a; --bad:#ff9f95; --warn:#f3b887; --toast-act:#a32c23;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--card);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding-bottom:calc(58px + env(safe-area-inset-bottom))}
+h1,.title-in{font-size:1.6rem;line-height:1.25;font-weight:650;letter-spacing:-.015em}
+h1{margin:0}
+h2{font-size:1.1rem;font-weight:650;margin:40px 0 8px}
+p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.soft{color:var(--soft);font-size:.9rem}
+
+header,main{max-width:760px;margin:0 auto;padding-inline:var(--gut)}
+header{display:flex;align-items:center;justify-content:space-between;padding-top:14px}
+.home{display:block;color:inherit;border-radius:6px}
+.logo{display:block;width:104px;height:auto;max-height:80px;object-fit:contain;object-position:left center}
+.gear{width:44px;height:44px;border:0;border-radius:8px;background:none;color:var(--soft);cursor:pointer;display:grid;place-items:center}
+.tools{display:flex;margin-right:-10px}
+:root[data-theme=dark] .moon,:root[data-theme=light] .sun{display:none}
+.gear:hover{background:var(--tint);color:var(--ink)}
+main{padding-top:22px;padding-bottom:48px}
+
+nav{position:fixed;inset:auto 0 0;z-index:5;display:flex;justify-content:center;background:var(--card);border-top:1px solid var(--rule);padding:0 4px env(safe-area-inset-bottom)}
+nav a{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;height:57px;color:var(--soft);text-decoration:none;font-size:.82rem;font-weight:500;border-top:2px solid transparent;margin-top:-1px}
+nav a[aria-current]{color:var(--ink);font-weight:650;border-color:var(--accent)}
+nav a:focus-visible{outline-offset:-4px}
+@media (max-width:360px){nav a{font-size:.72rem}:root{--gut:14px}}
+@media (min-width:760px){
+  body{padding-bottom:0}
+  header{padding-top:28px}
+  .logo{width:132px;max-height:100px}
+  /* the menu moves up into the header line */
+  nav{position:absolute;inset:52px 0 auto;border:0;background:none;padding:0 106px 0 0;justify-content:flex-end;max-width:760px;margin:0 auto;pointer-events:none}
+  nav a{flex:none;pointer-events:auto;height:44px;padding:0 14px;font-size:1rem;border-top:0;border-bottom:2px solid transparent}
+  nav a:hover{color:var(--ink)}
+  main{padding-top:36px}
+}
+
+.btn{min-height:44px;padding:8px 18px;border-radius:8px;border:1px solid var(--field-line);background:var(--card);font-weight:600;cursor:pointer}
+.btn:hover{background:var(--tint)}
+.btn.main{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.btn.main:hover{background:var(--blue);border-color:var(--blue)}
+.btn.bad{color:var(--bad);border-color:transparent;background:none}
+.btn.bad:hover{background:var(--tint)}
+.end{margin-top:48px}
+.end .btn{padding-left:0}
+.x{width:40px;height:44px;flex:none;border:0;border-radius:8px;background:none;color:var(--soft);font-size:1.25rem;line-height:1;cursor:pointer}
+li:not(.line)>.x{margin-right:-10px}
+.x:hover{color:var(--bad);background:var(--tint)}
+.link{border:0;background:none;color:var(--blue);padding:8px 0;font-weight:500;cursor:pointer;text-decoration:none;display:inline-block}
+.link:hover{text-decoration:underline}
+.head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:18px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+
+label.f{display:block;font-size:.88rem;color:var(--soft)}
+label.f .in{margin-top:4px;color:var(--ink)}
+.in{width:100%;min-width:0;min-height:44px;padding:8px 12px;border:1px solid var(--field-line);border-radius:8px;background:var(--field);font-size:16px}
+.in:focus{background:var(--card);border-color:var(--blue)}
+.in::placeholder{color:var(--soft);opacity:1}
+select.in{padding-inline:8px 4px}
+.in.q{text-align:right;font-variant-numeric:tabular-nums}
+.in.invalid{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
+.title-in{font-size:1.6rem;padding:4px 0;border-color:transparent;background:none;min-height:48px;margin-bottom:10px}
+.title-in:focus{padding-left:10px}
+
+.list{list-style:none;margin:0;padding:0}
+.list>li{border-bottom:1px solid var(--rule)}
+.item{display:flex;gap:12px;align-items:center;justify-content:space-between;width:100%;min-height:64px;padding:10px 0;border:0;background:none;text-align:left;color:inherit;text-decoration:none;cursor:pointer}
+.item:hover b{color:var(--blue)}
+.item>span:first-child{min-width:0;overflow-wrap:anywhere}
+.item b,.item small{display:block}
+.item b{font-weight:600}
+.item small{color:var(--soft);font-size:.86rem}
+.item .r{text-align:right;flex:none}
+
+/* one line item: name and cost, with small quantity fields beneath on phones and beside on wide screens */
+.line{display:grid;grid-template-columns:84px 88px 1fr auto;gap:8px;align-items:center;padding:12px 0}
+.line .name{grid-column:1/4;grid-row:1;font-weight:600;overflow-wrap:anywhere}
+.line .name .soft{font-weight:400}
+.line .cost{grid-column:4;grid-row:1;text-align:right}
+.line .x{grid-column:4;grid-row:2;justify-self:end;margin-right:-10px}
+.order-lines .line{grid-template-columns:84px 116px 1fr auto}
+.order-lines .name{grid-column:1/-1}
+@media (min-width:600px){
+  .line{grid-template-columns:1fr 92px 96px 88px 40px;padding:8px 0}
+  .order-lines .line{grid-template-columns:1fr 92px 116px 40px}
+  .line .name,.line .cost,.line .x{grid-column:auto;grid-row:auto}
+}
+.issue{color:var(--warn);font-size:.85rem;font-weight:400;display:block}
+.name a{color:inherit;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:4px}
+
+.totals{display:flex;gap:40px}
+.totals span{display:block;font-size:.88rem;color:var(--soft)}
+.totals strong{font-size:1.75rem;line-height:1.3;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.facts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 88px;gap:10px;align-items:end;margin:18px 0 6px;max-width:440px}
+.size{padding:16px 0 4px;border-bottom:1px solid var(--rule)}
+.size:first-of-type{border-top:1px solid var(--rule)}
+.size .top{display:grid;grid-template-columns:1fr 1fr 40px;gap:10px;align-items:end;margin-bottom:14px}
+.size .top label:first-child{grid-column:1/3}
+.size .top .x{grid-column:3;grid-row:1;margin-right:-10px}
+@media (min-width:600px){.size .top{grid-template-columns:1fr 130px 100px 40px}.size .top label:first-child{grid-column:auto}.size .top .x{grid-column:4}}
+.size .totals strong{font-size:1.35rem}
+.size summary{padding:12px 0;cursor:pointer;color:var(--blue)}
+.size table{width:100%;border-collapse:collapse;margin-bottom:12px}
+.size td{padding:6px 0;border-top:1px solid var(--rule)}
+.size td+td{text-align:right}
+
+.note{color:var(--warn);margin-top:10px;font-size:.92rem}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tag{font-size:.78rem;font-weight:500;line-height:1;padding:5px 8px;border-radius:6px;background:var(--mark);color:var(--ink)}
+.switch{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.switch input{appearance:none;width:42px;height:25px;margin:0;border-radius:13px;background:var(--soft);position:relative;cursor:pointer;flex:none}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:var(--card);transition:left .12s}
+.switch input:checked{background:var(--blue)}
+.switch input:checked::after{left:20px}
+.msg{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;background:var(--field);border:1px solid var(--field-line);border-radius:10px;padding:14px 4px 14px 14px}
+.msg p{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.msg .x{margin-top:-8px;color:var(--ink);display:grid;place-items:center}
+.msg .x:hover{color:var(--blue)}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+textarea.in{display:block;resize:vertical;line-height:1.45}
+.empty{padding:12px 0}
+.empty p{margin-bottom:18px;color:var(--soft)}
+
+.combo{position:relative;margin-top:14px}
+.combo ul{position:absolute;z-index:4;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;max-height:290px;overflow:auto;
+  background:var(--card);border:1px solid var(--field-line);border-radius:10px;box-shadow:0 10px 28px #1f1f2124}
+.combo li{padding:8px 10px;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.combo li[aria-selected=true]{background:var(--tint)}
+.combo li small{color:var(--soft);text-align:right}
+.combo mark{background:var(--mark);color:inherit;border-radius:2px}
+.combo li.new{color:var(--blue);justify-content:flex-start}
+
+dialog{border:0;border-radius:14px;background:var(--card);color:var(--ink);width:min(460px,calc(100vw - 24px));padding:22px;max-height:calc(100dvh - 24px);overflow:auto;box-shadow:0 22px 50px #0004}
+dialog::backdrop{background:#1f1f2180}
+dialog h2{margin:0 0 14px;font-size:1.25rem}
+dialog h3{font-size:1rem;font-weight:650;margin:24px 0 8px}
+dialog .stack{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+dialog .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+dialog .foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:20px}
+dialog .foot .btn{padding-inline:14px}
+dialog .foot .bad{margin-right:auto;padding-inline:0}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+legend{font-size:.88rem;color:var(--soft);padding:0;margin-bottom:6px}
+.checks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.checks label{display:flex;gap:7px;align-items:center;border:1px solid var(--field-line);border-radius:8px;padding:0 12px;min-height:42px;cursor:pointer}
+.checks label:has(:checked){background:var(--tint);border-color:var(--blue)}
+.checks input{accent-color:var(--blue);width:18px;height:18px;margin:0}
+.err{color:var(--bad);font-size:.9rem}
+.err:empty{display:none}
+#toast{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:calc(70px + env(safe-area-inset-bottom));background:var(--ink);color:var(--on-ink);
+  border-radius:10px;padding:6px 8px 6px 16px;display:flex;gap:10px;align-items:center;min-height:48px;width:max-content;max-width:calc(100vw - 24px)}
+#toast button{border:0;background:none;color:var(--toast-act);font-weight:700;min-height:40px;padding:0 10px;cursor:pointer}
+</style>
+</head>
+<body>
+<header><a class="home" href="#/recipes" aria-label="Αρχική"></a><div class="tools"><button class="gear" id="theme">
+  <svg class="moon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.500 10.500Z"/></svg>
+  <svg class="sun" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></svg></button><button class="gear" id="settings" aria-label="Ρυθμίσεις" title="Ρυθμίσεις">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button></div></header>
+<template id="default-logo"><svg class="logo" viewBox="66 72 1096 760" role="img" aria-label="Κοχύλι coffee &amp; food"><g fill="currentColor"><path d="M1089.8 415.0L1087.1 417.1L1085.0 419.8L1084.1 421.6L1083.4 423.6L1083.0 427.0L1083.4 457.7L1084.2 480.8L1085.0 492.3L1085.9 501.9L1087.2 512.4L1088.6 522.0L1091.6 538.8L1095.4 556.6L1100.3 576.8L1106.8 601.4L1107.8 603.7L1109.0 605.3L1110.7 607.0L1112.3 608.2L1114.6 609.2L1116.5 609.8L1119.0 610.0L1120.9 609.9L1123.4 609.2L1125.7 608.2L1127.3 607.0L1129.1 605.2L1130.5 603.1L1131.4 600.8L1131.9 598.3L1132.0 596.3L1120.8 507.1L1110.8 424.9L1109.9 421.6L1108.2 418.6L1105.9 416.2L1103.0 414.4L1099.7 413.3L1096.3 413.0L1093.0 413.6ZM824.9 84.1L819.0 85.8L812.8 88.1L806.1 91.0L799.7 94.5L793.6 98.5L787.9 103.0L783.2 107.5L778.9 112.4L774.2 118.7L770.7 124.8L767.7 131.3L765.4 138.6L764.0 145.4L763.5 153.1L764.0 160.8L765.3 167.8L767.4 174.7L770.2 181.6L773.7 188.3L777.2 194.2L781.3 200.0L785.8 205.6L790.5 211.0L796.2 216.8L800.9 221.2L806.5 226.0L812.2 230.5L817.5 234.4L823.6 238.5L829.9 242.5L842.2 249.4L854.9 255.7L867.9 261.5L881.3 266.7L894.2 271.2L901.4 273.6L915.2 277.6L935.3 282.6L956.1 286.9L978.3 290.6L979.2 291.1L979.5 291.9L981.0 304.7L983.6 331.2L993.6 450.7L993.4 451.5L992.9 452.1L992.1 452.3L991.2 452.0L983.6 443.5L979.7 439.8L975.7 436.2L971.6 432.9L967.3 429.8L962.8 426.9L958.3 424.3L951.0 420.8L943.5 418.0L935.9 415.9L928.3 414.8L923.4 414.5L919.9 414.5L912.2 415.2L904.6 417.0L898.4 419.0L890.9 422.4L883.7 426.6L876.9 431.7L870.5 437.5L866.2 442.3L860.9 449.4L856.3 457.1L853.3 463.2L850.3 470.9L847.5 479.9L845.5 488.3L843.6 499.5L842.7 508.2L842.0 519.6L841.8 530.9L842.2 544.7L843.2 558.4L844.7 573.5L847.2 594.3L848.2 598.1L849.3 600.2L850.6 602.1L852.2 603.8L854.1 605.3L857.6 607.1L859.9 607.7L862.2 608.0L864.6 607.9L866.9 607.5L869.1 606.8L871.2 605.7L873.1 604.4L874.8 602.8L876.3 600.9L877.5 598.9L878.5 595.9L878.9 593.5L884.1 519.1L885.5 502.0L886.6 492.9L887.7 486.4L889.0 480.1L890.7 474.0L893.3 466.8L896.4 460.7L900.4 454.9L902.7 452.2L905.0 449.9L908.9 446.7L911.5 445.0L914.1 443.6L916.8 442.5L919.4 441.8L922.0 441.4L924.6 441.3L927.4 441.5L930.2 442.0L934.6 443.4L939.2 445.6L943.7 448.3L948.2 451.7L952.2 455.4L956.1 459.6L961.0 465.9L965.3 472.4L969.6 480.0L973.7 488.0L978.0 497.2L992.6 530.9L1018.1 592.7L1019.1 594.7L1020.9 597.1L1023.5 599.6L1025.3 600.9L1027.9 602.1L1030.1 602.7L1033.0 603.0L1035.9 602.7L1038.7 601.9L1040.7 600.9L1042.5 599.6L1044.6 597.5L1045.9 595.7L1046.9 593.7L1047.6 591.6L1048.0 588.8L1047.9 586.5L1043.8 547.6L1039.7 513.7L1035.8 486.7L1023.7 410.4L1018.6 375.5L1013.2 334.9L1008.7 296.0L1009.3 295.1L1010.4 294.8L1044.3 298.8L1076.1 303.0L1077.5 303.0L1079.6 302.6L1081.6 301.7L1083.1 300.7L1084.5 299.0L1085.5 297.0L1086.0 294.9L1085.9 292.7L1085.3 290.6L1084.5 289.0L1083.0 287.3L1081.2 286.1L1079.2 285.3L1047.9 278.3L1031.2 275.0L1006.7 270.8L1005.7 270.2L1005.4 269.5L1002.4 248.5L1000.1 234.2L997.5 220.5L994.3 206.2L990.8 192.7L988.7 185.3L984.2 171.5L981.5 164.4L975.9 151.4L972.7 144.8L969.2 138.4L965.9 132.9L962.0 127.0L957.4 120.7L953.0 115.4L948.8 111.0L943.3 105.8L938.1 101.5L932.0 97.3L925.7 93.5L919.7 90.6L913.5 88.0L906.5 85.6L899.9 83.8L893.3 82.3L886.6 81.1L879.7 80.3L872.8 79.8L859.6 79.5L852.7 79.8L845.7 80.3L838.9 81.2L832.1 82.4ZM935.0 256.2L915.9 250.5L903.3 246.1L897.4 243.8L885.2 238.7L879.3 236.0L867.8 230.1L862.2 227.1L851.5 220.6L841.2 213.5L836.3 209.8L827.1 202.1L818.3 193.7L810.6 185.2L807.1 180.8L804.0 176.4L801.3 172.1L798.9 167.8L797.2 163.7L795.8 159.8L794.9 155.9L794.6 152.3L794.6 148.9L795.1 145.4L796.1 141.8L797.5 138.1L799.5 134.2L801.8 130.6L804.5 127.0L807.6 123.6L811.1 120.5L814.7 117.7L818.8 115.1L823.2 112.7L827.7 110.7L832.8 108.9L837.9 107.4L843.1 106.2L848.7 105.3L854.2 104.8L859.8 104.5L865.5 104.5L871.1 104.9L876.7 105.6L882.1 106.5L887.3 107.7L892.6 109.3L897.6 111.1L902.4 113.2L906.9 115.5L911.2 118.1L915.3 120.9L919.3 124.0L923.1 127.5L926.6 131.1L930.0 135.1L933.3 139.4L936.5 144.0L942.3 153.7L947.9 164.7L950.4 170.2L955.1 182.0L957.4 188.4L961.5 200.8L963.4 207.5L966.9 220.3L971.3 239.9L973.9 253.4L975.5 263.9L974.9 264.9L973.8 265.1L954.6 261.1ZM647.8 422.0L645.6 423.6L643.3 426.2L641.8 429.3L641.1 432.0L638.4 456.8L636.7 477.0L636.0 495.1L636.2 508.4L636.7 516.9L637.7 525.3L639.1 533.6L641.4 542.8L644.0 551.1L646.3 556.8L649.3 563.2L653.7 571.1L659.4 579.5L665.3 586.9L670.3 592.3L677.7 599.2L685.0 604.9L690.9 608.8L696.2 611.8L699.3 613.2L705.5 615.8L711.0 617.5L714.9 618.4L721.2 619.3L728.3 619.5L734.7 618.9L741.0 617.6L747.3 615.6L753.5 613.0L756.5 611.5L761.8 608.5L767.0 605.1L770.5 602.4L775.4 598.4L780.1 594.0L784.5 589.3L788.7 584.4L794.7 576.2L799.9 567.7L802.7 562.2L805.2 556.6L807.3 550.9L809.2 545.1L810.9 538.3L812.0 532.5L812.8 526.5L813.3 520.6L813.6 509.7L813.4 503.7L812.9 497.9L811.2 486.2L808.4 472.9L804.7 459.8L798.7 441.8L793.3 427.0L792.3 424.8L790.9 423.0L789.6 421.7L788.2 420.7L786.6 419.9L784.9 419.4L783.2 419.1L781.4 419.0L779.7 419.2L777.9 419.7L776.3 420.4L774.8 421.4L773.5 422.5L772.4 423.9L771.4 425.4L770.7 427.0L770.2 428.7L770.0 431.0L770.1 432.8L774.7 456.5L777.4 473.7L778.6 485.4L779.0 497.0L778.9 503.7L778.4 510.4L776.8 521.2L776.0 525.4L774.3 531.8L773.0 535.9L770.6 542.3L766.9 550.4L764.6 554.6L761.1 560.4L755.5 568.2L752.6 571.8L749.4 575.2L746.1 578.3L743.0 581.0L739.7 583.3L736.6 585.2L733.5 586.6L730.6 587.7L727.8 588.3L725.0 588.5L722.3 588.3L719.5 587.7L716.4 586.7L713.2 585.2L709.8 583.2L706.4 580.8L701.3 576.5L698.1 573.3L695.0 569.8L690.3 563.9L685.1 555.8L680.9 547.5L677.5 539.1L675.0 530.8L672.7 519.8L671.1 508.4L670.1 496.8L669.3 479.5L669.0 460.7L669.0 434.0L668.6 430.6L667.4 427.4L665.8 425.1L663.3 422.7L660.4 421.1L657.1 420.2L654.3 420.0L651.0 420.6ZM709.3 342.3L702.3 349.8L700.8 351.8L699.5 354.0L698.4 356.2L697.6 358.6L697.0 361.0L696.6 363.5L696.5 366.0L696.6 368.5L697.0 371.0L697.6 373.4L698.4 375.7L699.5 378.0L700.8 380.2L702.3 382.2L704.0 384.0L705.8 385.7L707.8 387.2L710.0 388.5L712.2 389.6L714.6 390.4L717.0 391.0L719.5 391.4L722.0 391.5L724.5 391.4L727.0 391.0L729.4 390.4L731.7 389.6L734.0 388.5L736.2 387.2L738.2 385.7L740.0 384.0L742.5 381.2L747.8 373.9L749.0 371.8L750.1 369.6L750.9 367.3L751.5 364.9L751.9 362.5L752.0 360.0L751.9 357.5L751.5 355.1L750.5 351.6L749.6 349.3L748.4 347.1L747.1 345.1L744.7 342.3L742.8 340.7L739.9 338.6L737.7 337.4L735.4 336.5L731.9 335.5L729.4 335.1L727.0 335.0L723.4 335.3L720.9 335.8L718.6 336.5L716.3 337.4L713.1 339.2L711.2 340.7ZM444.3 422.2L442.6 423.3L441.3 424.7L440.2 426.3L439.3 428.6L439.0 430.5L439.1 432.5L439.6 434.4L440.7 436.5L463.3 462.4L478.1 480.4L492.2 499.0L508.7 521.7L508.9 522.5L508.7 523.5L496.4 541.8L482.4 563.3L457.6 602.4L456.8 604.3L456.3 606.3L456.0 608.3L456.1 610.4L456.4 612.4L457.1 614.4L458.0 616.2L459.2 617.9L461.1 619.8L463.4 621.4L466.0 622.4L468.6 622.9L472.0 622.9L474.7 622.2L477.2 621.0L479.4 619.4L480.8 617.9L488.5 608.4L508.1 584.1L520.3 568.5L531.0 554.1L531.6 553.7L532.3 553.5L533.3 553.9L547.1 570.0L561.9 586.0L577.7 602.3L594.1 618.8L596.4 620.3L598.3 621.2L600.9 621.8L603.0 622.0L605.7 621.7L607.7 621.2L610.2 620.0L611.9 618.8L613.8 616.9L615.0 615.2L616.2 612.7L616.8 610.1L617.0 608.0L616.7 605.3L616.2 603.3L615.0 600.8L586.0 562.3L554.8 521.4L554.5 520.5L554.7 519.7L565.2 502.7L576.6 483.2L587.3 464.0L601.4 437.9L602.0 436.4L602.4 434.7L602.5 433.0L602.4 431.3L601.6 428.6L600.9 427.1L599.9 425.7L598.3 424.1L595.9 422.6L593.8 421.8L591.6 421.5L589.3 421.6L587.1 422.2L585.1 423.1L583.3 424.5L582.1 425.7L555.6 459.5L532.3 490.2L531.7 490.7L531.0 490.8L530.1 490.4L517.6 476.3L506.1 464.5L494.2 453.6L481.1 442.7L467.8 432.5L453.7 422.2L451.4 421.3L449.0 421.0L446.6 421.3ZM424.1 495.8L422.5 489.3L420.6 482.8L418.3 476.5L415.8 470.5L412.9 464.7L409.7 459.1L406.2 453.8L402.4 448.8L398.4 444.1L394.1 439.7L389.7 435.7L385.0 432.1L380.2 428.8L375.2 426.0L370.0 423.6L364.8 421.6L359.4 420.0L354.0 418.9L348.5 418.2L343.0 418.0L337.5 418.2L332.0 418.9L326.6 420.0L321.3 421.6L316.0 423.6L310.8 426.0L305.8 428.8L301.0 432.1L296.3 435.7L291.8 439.7L287.6 444.0L283.6 448.8L279.8 453.8L276.3 459.1L273.1 464.7L270.2 470.5L267.7 476.6L265.4 482.8L263.5 489.3L261.9 495.8L260.6 502.5L259.7 509.3L259.2 516.2L259.0 523.0L259.2 529.8L259.7 536.7L260.6 543.5L261.9 550.2L263.5 556.8L265.4 563.2L267.7 569.4L270.2 575.5L273.1 581.3L276.4 586.9L279.9 592.2L283.6 597.2L287.6 601.9L291.8 606.3L296.4 610.3L301.0 613.9L305.8 617.2L310.8 620.0L316.0 622.4L321.2 624.4L326.6 626.0L332.1 627.1L337.5 627.8L343.0 628.0L348.5 627.8L354.0 627.1L359.4 626.0L364.7 624.4L370.0 622.4L375.2 620.0L380.2 617.2L385.0 613.9L389.6 610.3L394.2 606.3L398.4 601.9L402.4 597.3L406.1 592.2L409.7 586.9L412.9 581.3L415.8 575.5L418.3 569.5L420.6 563.2L422.5 556.7L424.1 550.2L425.4 543.5L426.3 536.7L426.8 529.9L427.0 523.0L426.8 516.1L426.3 509.3L425.4 502.5ZM391.3 539.9L389.2 549.4L386.3 558.5L382.7 566.8L380.6 570.8L378.4 574.4L376.0 577.9L373.5 581.0L370.8 584.0L368.0 586.6L365.2 589.0L362.2 591.1L359.1 592.9L356.0 594.3L352.8 595.5L349.6 596.3L346.3 596.8L342.9 597.0L339.7 596.8L336.4 596.3L333.2 595.5L330.0 594.3L326.9 592.9L323.8 591.1L320.8 589.0L318.0 586.6L315.2 584.0L312.5 581.0L310.0 577.9L307.6 574.4L305.4 570.7L303.3 566.8L299.7 558.5L296.8 549.5L295.6 544.7L294.0 535.0L293.1 525.0L293.1 514.9L294.0 505.0L295.6 495.3L298.1 486.0L301.4 477.3L303.3 473.2L305.4 469.3L307.6 465.6L310.0 462.1L312.5 459.0L315.2 456.0L318.0 453.4L320.8 451.0L323.8 448.9L326.9 447.1L330.0 445.7L333.2 444.5L336.4 443.7L339.7 443.2L342.9 443.0L346.3 443.2L349.6 443.7L352.7 444.5L355.9 445.6L359.0 447.1L362.1 448.8L365.2 451.0L368.0 453.4L370.8 456.0L373.5 459.0L376.0 462.1L378.3 465.5L380.6 469.2L382.6 473.1L384.6 477.2L387.9 486.0L390.4 495.3L392.0 504.9L392.6 509.9L393.0 520.0L392.6 530.0ZM106.6 478.0L106.1 477.5L105.9 476.8L103.0 429.3L102.7 427.3L102.2 425.3L101.0 422.8L99.4 420.6L97.3 418.7L95.0 417.3L92.4 416.4L89.7 416.0L86.9 416.2L84.3 416.8L82.4 417.7L80.6 418.8L79.1 420.1L77.4 422.2L76.4 424.0L75.6 425.9L75.2 427.9L75.0 430.0L75.3 477.0L76.1 513.1L77.5 550.7L80.0 603.8L80.5 607.1L81.3 609.5L82.9 612.4L85.0 615.0L86.9 616.6L88.3 617.6L90.5 618.7L92.9 619.5L94.5 619.8L97.0 620.0L99.5 619.8L101.1 619.5L103.5 618.7L105.7 617.6L107.1 616.6L109.0 615.0L110.2 613.8L111.6 611.7L112.7 609.5L113.3 607.9L113.9 604.7L114.0 602.2L108.6 519.3L108.8 518.6L109.3 518.0L113.1 516.4L114.1 516.7L166.9 563.6L224.5 614.0L226.1 615.0L228.4 616.0L230.8 616.4L232.6 616.5L235.0 616.1L237.3 615.3L239.0 614.4L240.8 612.9L242.4 611.0L243.5 608.8L244.3 606.5L244.5 604.6L244.4 602.1L243.8 599.8L242.7 597.6L241.3 595.6L225.3 577.8L213.4 565.0L201.5 552.7L190.7 542.2L180.9 533.3L171.1 524.9L157.4 514.1L143.3 503.5L142.7 502.6L142.8 501.7L143.3 501.1L153.9 495.3L163.6 489.7L173.1 483.9L181.7 478.2L198.3 466.5L218.0 451.9L219.6 450.2L220.8 448.1L221.6 445.9L222.0 443.6L221.9 441.2L221.3 438.9L220.3 436.8L218.5 434.5L217.2 433.4L215.7 432.4L214.1 431.7L212.4 431.2L210.6 431.0L208.8 431.1L207.1 431.4L205.4 431.9L179.5 445.6L157.3 457.6L137.8 468.6L114.3 482.3L113.6 482.5L112.9 482.3Z"/><path d="M149 770A32 32 0 1 0 149 810M176 790a32 32 0 1 0 64 0a32 32 0 1 0 -64 0M284 820V730Q284 710 301 711M270 760H301M345 820V730Q345 710 362 711M331 760H362M396 789H460A32 32 0 1 0 451 812M493 789H557A32 32 0 1 0 548 812M727 820L666 747C655 733 662 711 684 711C708 711 712 738 692 750L668 766C645 782 650 821 684 821C706 821 718 803 724 784M838 820V730Q838 710 855 711M824 760H855M889 790a32 32 0 1 0 64 0a32 32 0 1 0 -64 0M990 790a32 32 0 1 0 64 0a32 32 0 1 0 -64 0M1089 790a32 32 0 1 0 64 0a32 32 0 1 0 -64 0M1153 710V821" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></g></svg></template>
+<nav aria-label="Κύριο μενού">
+  <a href="#/recipes">Συνταγές</a><a href="#/products">Προϊόντα</a><a href="#/orders">Παραγγελίες</a><a href="#/suppliers">Προμηθευτές</a>
+</nav>
+<main id="app"></main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+/* ---------- helpers ---------- */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const app = $('#app'), dlg = $('#dlg');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+// Search ignores case, accents and final sigma: "αλευρι" finds "Αλεύρι".
+const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ς/g, 'σ').trim();
+const byName = (a, b) => a.name.localeCompare(b.name, 'el');
+
+// Greek number entry: "1,5" and "1.5" are 1.5; "1.000" and "1.000,50" use dots for thousands. "1/2" also works.
+// Returns null for an empty field and NaN for something unreadable or negative.
+function parseNum(s) {
+  s = String(s ?? '').replace(/[\s€]/g, '');
+  if (!s) return null;
+  const fr = s.match(/^(\d+)\/(\d+)$/);
+  if (fr) return +fr[2] ? fr[1] / fr[2] : NaN;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  return /^(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
+}
+const inNum = n => n == null ? '' : String(+n.toFixed(6)).replace('.', ',');
+const qtyFmt = new Intl.NumberFormat('el-GR', {maximumFractionDigits: 2});
+const eurFmt = new Intl.NumberFormat('el-GR', {style: 'currency', currency: 'EUR'});
+const eur = n => n == null ? '–' : n > 0 && n < 0.005 ? '< ' + eurFmt.format(0.01) : eurFmt.format(n);
+
+const UNITS = {g: ['γρ.', 'w', 1], kg: ['κιλά', 'w', 1000], ml: ['ml', 'v', 1], l: ['λίτρα', 'v', 1000], pc: ['τεμ.', 'p', 1]};
+const ORDER_UNITS = {pc: 'τεμ.', kg: 'κιλά', g: 'γρ.', l: 'λίτρα', ml: 'ml', pack: 'συσκ.', box: 'κιβώτια'};
+const unitName = u => UNITS[u]?.[0] ?? ORDER_UNITS[u] ?? '';
+// "1 κιλό" but "2 κιλά"
+const qtyUnit = (n, u) => `${qtyFmt.format(n)} ${n === 1 && {kg: 'κιλό', l: 'λίτρο', box: 'κιβώτιο'}[u] || unitName(u)}`;
+const opts = (keys, sel) => keys.map(k => `<option value="${k}"${k === sel ? ' selected' : ''}>${unitName(k)}</option>`).join('');
+const sameKind = u => Object.keys(UNITS).filter(k => UNITS[k][1] === UNITS[u][1]);
+
+/* ---------- order messages ---------- */
+const CHANNELS = {viber: 'Viber', email: 'Email', sms: 'SMS'};
+const DEFAULT_TEXT = 'Γεια σας, για το πρωί θα ήθελα:\n\n[παραγγελία]\n\nΕυχαριστώ πολύ!';
+const SLOT = /\[\s*παραγγελ[ιί]α\s*\]/i; // where the list of products goes
+const template = o => o?.text || S.text || DEFAULT_TEXT;
+const orderText = o => { const list = o.lines.map(l => `${l.qty == null ? '—' : qtyUnit(l.qty, l.unit)} ${orderLineName(l)}`).join('\n');
+  return o.plain ? list : template(o).replace(SLOT, () => list); };
+// Greek numbers written without a country code get +30, which Viber needs.
+function intlPhone(p) { p = p.replace(/[^\d+]/g, '').replace(/^00/, '+'); return /^[26]\d{9}$/.test(p) ? '+30' + p : p; }
+function channelLink(c, s, o) {
+  const text = encodeURIComponent(orderText(o)), phone = intlPhone(s.phone);
+  if (c === 'email') return `mailto:${encodeURIComponent(s.email).replace(/%40/g, '@')}?subject=${encodeURIComponent('Παραγγελία ' + dateFmt(o.date))}&body=${text.replace(/%0A/g, '%0D%0A')}`;
+  if (c === 'sms') return `sms:${phone}?&body=${text}`;
+  // Viber opens the supplier's chat but takes no text there, so the text is copied for pasting. With no number it asks whom to send to.
+  return phone ? `viber://chat?number=${encodeURIComponent(phone)}` : `viber://forward?text=${text}`;
+}
+const tags = s => s.channels.map(c => `<span class="tag">${CHANNELS[c]}</span>`).join('');
+
+/* ---------- storage: everything goes through load()/save() so an online database can replace it later ---------- */
+const KEY = 'kostologio';
+// logo is empty (built-in logo) or an uploaded picture as a data: address.
+const blank = () => ({v: 1, logo: '', text: '', plain: false, products: [], suppliers: [], recipes: [], orders: []});
+let S = blank(), memoryOnly = false;
+
+// Accepts stored or imported data and forces it into the expected shape. Throws if it is not our data.
+function clean(d) {
+  const lists = ['products', 'suppliers', 'recipes', 'orders'];
+  if (!d || typeof d !== 'object' || !lists.every(k => Array.isArray(d[k]))) throw new Error('format');
+  const n = x => typeof x === 'number' && isFinite(x) && x >= 0 ? x : null;
+  const t = x => typeof x === 'string' ? x : '';
+  const id = x => t(x) || uid();
+  const arr = x => Array.isArray(x) ? x.filter(i => i && typeof i === 'object') : [];
+  const o = blank();
+  if (/^data:image\/(png|jpeg|webp|svg\+xml)[;,]/.test(t(d.logo))) o.logo = d.logo;
+  o.text = t(d.text); o.plain = d.plain === true;
+  o.suppliers = arr(d.suppliers).map(s => ({id: id(s.id), name: t(s.name), phone: t(s.phone), email: t(s.email),
+    channels: Object.keys(CHANNELS).filter(c => Array.isArray(s.channels) && s.channels.includes(c))}));
+  o.products = arr(d.products).map(p => ({id: id(p.id), name: t(p.name), unit: UNITS[p.unit] ? p.unit : 'pc', qty: n(p.qty), price: n(p.price),
+    supplierIds: (Array.isArray(p.supplierIds) ? p.supplierIds : []).filter(i => o.suppliers.some(s => s.id === i))}));
+  o.recipes = arr(d.recipes).map(r => ({id: id(r.id), name: t(r.name), portions: n(r.portions),
+    yieldQty: n(r.yieldQty), yieldUnit: UNITS[r.yieldUnit] ? r.yieldUnit : 'g',
+    lines: arr(r.lines).map(l => ({id: id(l.id), productId: t(l.productId), recipeId: t(l.recipeId), qty: n(l.qty), unit: UNITS[l.unit] ? l.unit : 'pc'})),
+    sizes: arr(r.sizes).map(z => ({id: id(z.id), name: t(z.name), factor: n(z.factor), portions: n(z.portions)}))}));
+  o.orders = arr(d.orders).map(r => ({id: id(r.id), supplierId: t(r.supplierId), supplierName: t(r.supplierName), date: t(r.date), text: t(r.text), plain: r.plain === true,
+    lines: arr(r.lines).map(l => ({id: id(l.id), productId: t(l.productId), name: t(l.name), qty: n(l.qty), unit: ORDER_UNITS[l.unit] ? l.unit : 'pc'}))}));
+  return o;
+}
+function load() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); localStorage.setItem(KEY + '-test', '1'); localStorage.removeItem(KEY + '-test'); }
+  catch { memoryOnly = true; }
+  if (!raw) return blank();
+  try { return clean(JSON.parse(raw)); }
+  catch { try { localStorage.setItem(KEY + '-damaged', raw); } catch {} return blank(); }
+}
+function save() {
+  hideToast();
+  if (memoryOnly) return;
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch { toast('Η αποθήκευση απέτυχε. Κατεβάστε αντίγραφο ασφαλείας.'); }
+}
+addEventListener('storage', e => { if (e.key === THEME_KEY) { theme = e.newValue; applyTheme(); } if (e.key === KEY) { S = load(); if (!dlg.open) render(); } });
+
+/* ---------- costing ---------- */
+const get = (list, id) => S[list].find(x => x.id === id);
+// A recipe line points to a product or to another recipe. Both become {price, qty, unit}: what a known quantity costs.
+// For a recipe that quantity is its finished yield, not the sum of its ingredients.
+function lineCost(l, path = []) {
+  let p, incomplete = false;
+  if (l.recipeId) {
+    const sub = get('recipes', l.recipeId);
+    if (!sub) return {cost: null, issue: 'Η συνταγή δεν υπάρχει πια'};
+    if (path.includes(sub.id)) return {cost: null, issue: 'Η συνταγή περιέχει τον εαυτό της'};
+    if (!sub.yieldQty) return {cost: null, issue: 'Λείπει η τελική ποσότητα αυτής της συνταγής'};
+    const c = recipeCost(sub, path);
+    incomplete = c.missing > 0 || !sub.lines.length;
+    p = {price: c.total, qty: sub.yieldQty, unit: sub.yieldUnit};
+  } else {
+    p = get('products', l.productId);
+    if (!p) return {cost: null, issue: 'Το προϊόν δεν υπάρχει πια'};
+    if (p.price == null || !p.qty) return {cost: null, issue: 'Λείπει η τιμή του προϊόντος'};
+  }
+  if (UNITS[l.unit][1] !== UNITS[p.unit][1]) return {cost: null, issue: `Μετριέται σε ${unitName(p.unit)} – αλλάξτε μονάδα`};
+  if (l.qty == null) return {cost: null, issue: 'Συμπληρώστε ποσότητα'};
+  return {cost: p.price / (p.qty * UNITS[p.unit][2]) * l.qty * UNITS[l.unit][2], issue: incomplete ? 'Το κόστος αυτής της συνταγής είναι ελλιπές' : ''};
+}
+// path holds the recipes being costed, so a loop in imported data cannot run forever.
+function recipeCost(r, path = []) {
+  let total = 0, missing = 0;
+  for (const l of r.lines) { const c = lineCost(l, [...path, r.id]); total += c.cost ?? 0; if (c.issue) missing++; }
+  return {total, missing};
+}
+// Does recipe r contain recipe id, directly or through other recipes?
+const contains = (r, id, seen = new Set()) => !seen.has(r.id) && !!seen.add(r.id) &&
+  r.lines.some(l => l.recipeId && (l.recipeId === id || (get('recipes', l.recipeId) && contains(get('recipes', l.recipeId), id, seen))));
+const recipePrice = r => unitPrice({price: recipeCost(r).total, qty: r.yieldQty, unit: r.yieldUnit});
+const lineItem = l => l.recipeId ? get('recipes', l.recipeId) : get('products', l.productId);
+const lineName = l => { const x = lineItem(l); return x ? x.name || 'Χωρίς όνομα' : '—'; };
+const per = (cost, portions) => portions ? cost / portions : null;
+// Price per comparable unit, e.g. "1,20 € / κιλά"
+function unitPrice(p) {
+  if (p.price == null || !p.qty) return '';
+  const big = {w: ['κιλό', 1000], v: ['λίτρο', 1000], p: ['τεμ.', 1]}[UNITS[p.unit][1]];
+  return `${eur(p.price / (p.qty * UNITS[p.unit][2]) * big[1])} / ${big[0]}`;
+}
+const orderSupplier = o => get('suppliers', o.supplierId)?.name ?? o.supplierName;
+const orderLineName = l => get('products', l.productId)?.name ?? l.name;
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const dateFmt = s => /^\d{4}-\d\d-\d\d$/.test(s) ? s.split('-').reverse().join('/') : 'Χωρίς ημερομηνία';
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/* ---------- toast + undo ---------- */
+let toastTimer;
+function hideToast() { clearTimeout(toastTimer); $('#toast').hidden = true; }
+$('#settings').onclick = () => settingsDialog();
+$('#theme').onclick = () => {
+  theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem(THEME_KEY, theme); } catch {}
+  applyTheme();
+};
+applyTheme();
+function toast(msg, undo) {
+  hideToast();
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button>Αναίρεση</button>' : ''}`;
+  if (undo) $('button', t).onclick = undo;
+  t.hidden = false;
+  toastTimer = setTimeout(hideToast, undo ? 8000 : 4000);
+}
+// Runs a destructive change and offers to undo it. The offer disappears at the next edit, so undo never loses newer work.
+function removeWithUndo(msg, change, goTo) {
+  const before = JSON.stringify(S), hash = location.hash;
+  change(); save();
+  if (goTo) go(goTo); else render();
+  toast(msg, () => { S = JSON.parse(before); save(); if (location.hash !== hash) go(hash); else render(); });
+}
+
+/* ---------- dialogs ---------- */
+function openDialog(html) { dlg.innerHTML = html; dlg.showModal(); $$('[data-close]', dlg).forEach(b => b.onclick = () => dlg.close()); }
+function ask(title, text, yes, fn) {
+  openDialog(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="foot"><button class="btn" data-close>Άκυρο</button><button class="btn bad" id="yes">${esc(yes)}</button></div>`);
+  $('#yes').onclick = () => { dlg.close(); fn(); };
+}
+
+function productDialog(p, preset = {}, done) {
+  const d = p ?? {name: '', unit: 'g', qty: null, price: null, supplierIds: [], ...preset};
+  const check = (s, on) => `<label><input type="checkbox" value="${esc(s.id)}"${on ? ' checked' : ''}>${esc(s.name)}</label>`;
+  openDialog(`<form class="stack" novalidate>
+    <h2>${p ? 'Επεξεργασία προϊόντος' : 'Νέο προϊόν'}</h2>
+    <label class="f">Όνομα<input class="in" name="name" value="${esc(d.name)}" autocomplete="off"></label>
+    <div><div class="three">
+      <label class="f">Ποσότητα<input class="in q" name="qty" inputmode="decimal" value="${inNum(d.qty)}" autocomplete="off"></label>
+      <label class="f">Μονάδα<select class="in" name="unit">${opts(Object.keys(UNITS), d.unit)}</select></label>
+      <label class="f">Τιμή €<input class="in q" name="price" inputmode="decimal" value="${inNum(d.price)}" autocomplete="off"></label>
+    </div><p class="soft" id="up" style="margin-top:6px"></p></div>
+    <fieldset><legend>Προμηθευτές</legend>
+      <div class="checks">${[...S.suppliers].sort(byName).map(s => check(s, d.supplierIds.includes(s.id))).join('')}</div>
+      <input class="in" name="newsup" placeholder="Νέος προμηθευτής (προαιρετικό)" aria-label="Νέος προμηθευτής" autocomplete="off">
+    </fieldset>
+    <p class="err" role="alert"></p>
+    <div class="foot" style="margin-top:0">${p ? '<button type="button" class="btn bad" id="del">Διαγραφή</button>' : ''}
+      <button type="button" class="btn" data-close>Άκυρο</button><button class="btn main">Αποθήκευση</button></div>
+  </form>`);
+  const f = $('form', dlg), el = f.elements;
+  const read = () => ({qty: parseNum(el.qty.value), price: parseNum(el.price.value), unit: el.unit.value});
+  const hint = () => { const v = read(), u = v.qty > 0 && v.price >= 0 && v.price != null ? unitPrice(v) : '';
+    $('#up').textContent = u ? `Δηλαδή ${u}` : 'Η τιμή αφορά όλη την ποσότητα, π.χ. 1 κιλό → 1,20 €'; };
+  f.oninput = hint; hint();
+  if (!d.name) el.name.focus(); else el.qty.focus();
+  f.onsubmit = e => {
+    e.preventDefault();
+    const name = el.name.value.trim(), v = read(), err = (m, i) => { $('.err', f).textContent = m; i.focus(); };
+    if (!name) return err('Γράψτε όνομα.', el.name);
+    if (S.products.some(x => x.id !== p?.id && norm(x.name) === norm(name))) return err('Υπάρχει ήδη προϊόν με αυτό το όνομα.', el.name);
+    if (Number.isNaN(v.qty) || v.qty === 0) return err('Η ποσότητα πρέπει να είναι αριθμός μεγαλύτερος από 0.', el.qty);
+    if (Number.isNaN(v.price)) return err('Η τιμή πρέπει να είναι αριθμός.', el.price);
+    if (v.price != null && v.qty == null) return err('Σε ποια ποσότητα αντιστοιχεί η τιμή;', el.qty);
+    const supplierIds = $$('.checks input:checked', f).map(i => i.value), ns = el.newsup.value.trim();
+    if (ns) {
+      let s = S.suppliers.find(x => norm(x.name) === norm(ns));
+      if (!s) S.suppliers.push(s = {id: uid(), name: ns, phone: '', email: '', channels: []});
+      if (!supplierIds.includes(s.id)) supplierIds.push(s.id);
+    }
+    const target = p ? get('products', p.id) ?? p : {id: uid()};
+    Object.assign(target, {name, ...v, supplierIds});
+    if (!S.products.includes(target)) S.products.push(target);
+    save(); dlg.close();
+    if (done) done(target); else render();
+  };
+  if (p) $('#del').onclick = () => {
+    dlg.close();
+    const used = S.recipes.filter(r => r.lines.some(l => l.productId === p.id));
+    const del = () => removeWithUndo(`Διαγράφηκε: ${p.name}`, () => {
+      S.recipes.forEach(r => r.lines = r.lines.filter(l => l.productId !== p.id));
+      S.orders.forEach(o => o.lines.forEach(l => { if (l.productId === p.id) l.name = p.name; }));
+      S.products = S.products.filter(x => x.id !== p.id);
+    });
+    if (used.length) ask(`Διαγραφή: ${p.name};`, `Θα αφαιρεθεί και από: ${used.map(r => r.name || 'Χωρίς όνομα').join(', ')}. Το κόστος τους θα αλλάξει.`, 'Διαγραφή', del);
+    else del();
+  };
+}
+
+function supplierDialog(s, done) {
+  openDialog(`<form class="stack" novalidate><h2>${s ? 'Επεξεργασία προμηθευτή' : 'Νέος προμηθευτής'}</h2>
+    <label class="f">Όνομα<input class="in" name="name" value="${esc(s?.name)}" autocomplete="off"></label>
+    <fieldset><legend>Παραγγελίες μέσω</legend><div class="checks" style="margin:0">${Object.entries(CHANNELS).map(([k, n]) =>
+      `<label><input type="checkbox" value="${k}"${s?.channels.includes(k) ? ' checked' : ''}>${n}</label>`).join('')}</div></fieldset>
+    <label class="f">Τηλέφωνο (για Viber και SMS)<input class="in" name="phone" type="tel" value="${esc(s?.phone)}" autocomplete="off"></label>
+    <label class="f">Email<input class="in" name="email" type="email" value="${esc(s?.email)}" autocomplete="off" autocapitalize="off"></label>
+    <p class="err" role="alert"></p>
+    <div class="foot" style="margin-top:0">${s ? '<button type="button" class="btn bad" id="del">Διαγραφή</button>' : ''}
+      <button type="button" class="btn" data-close>Άκυρο</button><button class="btn main">Αποθήκευση</button></div></form>`);
+  const f = $('form', dlg), el = f.elements;
+  el.name.focus();
+  f.onsubmit = e => {
+    e.preventDefault();
+    const name = el.name.value.trim(), dup = S.suppliers.some(x => x.id !== s?.id && norm(x.name) === norm(name));
+    if (!name || dup) { $('.err', f).textContent = dup ? 'Υπάρχει ήδη προμηθευτής με αυτό το όνομα.' : 'Γράψτε όνομα.'; return el.name.focus(); }
+    const target = s ? get('suppliers', s.id) ?? s : {id: uid()};
+    const email = el.email.value.trim();
+    if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) { $('.err', f).textContent = 'Το email δεν φαίνεται σωστό.'; return el.email.focus(); }
+    Object.assign(target, {name, phone: el.phone.value.trim(), email, channels: $$('.checks input:checked', f).map(i => i.value)});
+    if (!S.suppliers.includes(target)) S.suppliers.push(target);
+    save(); dlg.close();
+    if (done) done(target); else render();
+  };
+  if (s) $('#del').onclick = () => { dlg.close(); removeWithUndo(`Διαγράφηκε: ${s.name}`, () => {
+    S.products.forEach(p => p.supplierIds = p.supplierIds.filter(i => i !== s.id));
+    S.orders.forEach(o => { if (o.supplierId === s.id) o.supplierName = s.name; });
+    S.suppliers = S.suppliers.filter(x => x.id !== s.id);
+  }); };
+}
+
+// Edits the message around the order: for one order, or the standard text used everywhere (o left out).
+function textDialog(o) {
+  openDialog(`<form class="stack" novalidate><h2>Κείμενο παραγγελίας</h2>
+    <label class="f">Το <b>[παραγγελία]</b> αντικαθίσταται από τα προϊόντα<textarea class="in" name="text" rows="8">${esc(template(o))}</textarea></label>
+    ${o ? '<div class="checks" style="margin:0"><label><input type="checkbox" name="all">Να γίνει το βασικό κείμενο για όλες</label></div>' : ''}
+    <p class="err" role="alert"></p>
+    <div class="foot" style="margin-top:0"><button type="button" class="btn bad" id="orig" title="Επαναφορά αρχικού κειμένου">Αρχικό</button><button type="button" class="btn" data-close>Άκυρο</button><button class="btn main">Αποθήκευση</button></div></form>`);
+  const f = $('form', dlg), el = f.elements;
+  $('#orig').onclick = () => { el.text.value = DEFAULT_TEXT; el.text.focus(); };
+  f.onsubmit = e => {
+    e.preventDefault();
+    const text = el.text.value.trim();
+    if (!SLOT.test(text)) { $('.err', f).textContent = 'Το κείμενο πρέπει να περιέχει το [παραγγελία], αλλιώς δεν θα φαίνονται τα προϊόντα.'; return el.text.focus(); }
+    if (!o || el.all.checked) { S.text = text; if (o) o.text = ''; } else o.text = text;
+    save(); dlg.close(); render();
+  };
+}
+
+// The older copy command comes first: it also works in previews and files opened straight from the phone, where browsers
+// block the newer one, and it finishes at once, before a link can switch to another app.
+async function copyText(text) {
+  const t = document.createElement('textarea'), back = document.activeElement;
+  t.value = text; t.readOnly = true; t.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+  document.body.append(t); t.focus({preventScroll: true}); t.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  t.remove(); back?.focus?.({preventScroll: true});
+  if (ok) return true;
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
+
+function newOrder(supplierId) {
+  const create = s => { const o = {id: uid(), supplierId: s.id, supplierName: s.name, date: today(), text: '', plain: S.plain, lines: []}; S.orders.push(o); save(); go('#/orders/' + o.id); };
+  if (supplierId) return create(get('suppliers', supplierId));
+  if (!S.suppliers.length) return supplierDialog(null, create);
+  openDialog(`<h2>Παραγγελία σε ποιον προμηθευτή;</h2><ul class="list">${[...S.suppliers].sort(byName).map(s =>
+    `<li><button class="item" data-s="${esc(s.id)}"><span><b>${esc(s.name)}</b></span></button></li>`).join('')}</ul>
+    <div class="foot"><button class="btn" data-close>Άκυρο</button></div>`);
+  $$('[data-s]', dlg).forEach(b => b.onclick = () => { dlg.close(); create(get('suppliers', b.dataset.s)); });
+}
+
+// Uploaded pictures are shrunk so they stay light to store; SVG logos are kept as they are.
+async function readLogo(file) {
+  const url = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(file); });
+  const img = new Image(); img.src = url; await img.decode();
+  if (file.type === 'image/svg+xml' && url.length < 3e5) return url;
+  const k = Math.min(1, 600 / Math.max(img.naturalWidth || 600, img.naturalHeight || 600)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round((img.naturalWidth || 600) * k)); c.height = Math.max(1, Math.round((img.naturalHeight || 600) * k));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return file.type === 'image/jpeg' ? c.toDataURL('image/jpeg', .9) : c.toDataURL('image/png');
+}
+function drawLogo() {
+  const a = $('.home');
+  if (a.dataset.logo === S.logo) return;
+  a.dataset.logo = S.logo;
+  if (S.logo) { const i = new Image(); i.className = 'logo'; i.alt = 'Λογότυπο'; i.src = S.logo; a.replaceChildren(i); }
+  else a.replaceChildren($('#default-logo').content.cloneNode(true));
+}
+function settingsDialog() {
+  openDialog(`<h2>Ρυθμίσεις</h2>
+    <h3 style="margin-top:0">Λογότυπο</h3>
+    <div class="row"><button class="btn" id="logo">Αλλαγή λογότυπου</button>${S.logo ? '<button class="btn bad" id="nologo">Επαναφορά αρχικού</button>' : ''}</div>
+    <input type="file" id="logofile" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+    <h3>Κείμενο παραγγελίας</h3><button class="btn" id="text">Επεξεργασία κειμένου</button>
+    <h3>Αντίγραφο ασφαλείας</h3><p class="soft">Τα δεδομένα αποθηκεύονται μόνο σε αυτή τη συσκευή και σε αυτόν τον browser. Με το αρχείο τα κρατάτε ασφαλή ή τα μεταφέρετε σε άλλη συσκευή.</p>
+    <div class="row" style="margin-top:16px"><button class="btn" id="exp">Λήψη αρχείου</button><button class="btn" id="imp">Φόρτωση από αρχείο</button></div>
+    <input type="file" id="file" accept=".json,application/json" hidden><p class="err" role="alert" style="margin-top:10px"></p>
+    <div class="foot"><button class="btn" data-close>Κλείσιμο</button></div>`);
+  $('#text').onclick = () => { dlg.close(); textDialog(); };
+  $('#logo').onclick = () => $('#logofile').click();
+  if (S.logo) $('#nologo').onclick = () => { dlg.close(); removeWithUndo('Επανήλθε το αρχικό λογότυπο', () => { S.logo = ''; }); };
+  $('#logofile').onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try { const logo = await readLogo(file); dlg.close(); removeWithUndo('Το λογότυπο άλλαξε', () => { S.logo = logo; }); }
+    catch { e.target.value = ''; $('.err', dlg).textContent = 'Η εικόνα δεν διαβάζεται. Δοκιμάστε PNG, JPG ή SVG.'; }
+  };
+  $('#exp').onclick = () => {
+    const a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], {type: 'application/json'}));
+    a.href = url; a.download = `kostologio-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+  $('#imp').onclick = () => $('#file').click();
+  $('#file').onchange = async e => {
+    let d; const file = e.target.files[0]; if (!file) return;
+    try { d = clean(JSON.parse(await file.text())); }
+    catch { e.target.value = ''; return $('.err', dlg).textContent = 'Το αρχείο δεν είναι αντίγραφο αυτής της εφαρμογής.'; }
+    dlg.close();
+    ask('Αντικατάσταση δεδομένων;', `Το αρχείο έχει ${count(d.products.length, 'προϊόν', 'προϊόντα')}, ${count(d.recipes.length, 'συνταγή', 'συνταγές')} και ${count(d.orders.length, 'παραγγελία', 'παραγγελίες')}. Θα αντικαταστήσει ό,τι υπάρχει τώρα σε αυτή τη συσκευή.`,
+      'Αντικατάσταση', () => removeWithUndo('Τα δεδομένα φορτώθηκαν', () => { S = d; }, '#/recipes'));
+  };
+}
+
+function loadExample() {
+  const a = uid(), b = uid(), P = (name, qty, unit, price, supplierIds) => ({id: uid(), name, qty, unit, price, supplierIds});
+  S.suppliers.push({id: a, name: 'Προμηθευτής Α', phone: '', email: '', channels: ['viber', 'sms']}, {id: b, name: 'Προμηθευτής Β', phone: '', email: '', channels: ['email']});
+  const p = [P('Αλεύρι', 1, 'kg', 1.2, [a, b]), P('Γάλα', 1, 'l', 1.5, [b]), P('Ζάχαρη', 1, 'kg', 1, [a]), P('Αυγά', 30, 'pc', 6, [b]), P('Βούτυρο', 250, 'g', 3, [a, b])];
+  S.products.push(...p);
+  const q = [[500, 'g'], [250, 'ml'], [200, 'g'], [4, 'pc'], [125, 'g']];
+  S.recipes.push({id: uid(), name: 'Κέικ (παράδειγμα)', portions: 10, yieldQty: null, yieldUnit: 'g', lines: p.map((x, i) => ({id: uid(), productId: x.id, qty: q[i][0], unit: q[i][1]})),
+    sizes: [{id: uid(), name: 'Μεγάλο ταψί', factor: 2, portions: 24}]});
+  save(); render();
+}
+
+/* ---------- autocomplete ---------- */
+function highlight(name, q) {
+  // Compare character by character so the accents in the original name stay in place.
+  const chars = [...name.normalize('NFC')], flat = chars.map(c => norm(c) || ' ').join(''), i = q ? flat.indexOf(q) : -1;
+  if (i < 0 || flat.length !== chars.length) return esc(name);
+  return esc(chars.slice(0, i).join('')) + '<mark>' + esc(chars.slice(i, i + q.length).join('')) + '</mark>' + esc(chars.slice(i + q.length).join(''));
+}
+// Matches at the start of the name first, then at the start of a word, then anywhere.
+function search(products, q) {
+  const rank = p => { const n = norm(p.name); return !q ? 0 : n.startsWith(q) ? 0 : n.includes(' ' + q) ? 1 : n.includes(q) ? 2 : 9; };
+  return products.map(p => [rank(p), p]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || byName(a[1], b[1])).map(x => x[1]);
+}
+const comboHtml = ph => `<div class="combo"><input class="in" id="add" role="combobox" aria-expanded="false" aria-controls="sug" aria-autocomplete="list" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}" aria-label="${ph}"><ul id="sug" role="listbox" hidden></ul></div>`;
+// source(q) returns [{product, note}] ; pick(product) ; create(text)
+function combo(source, pick, create) {
+  const input = $('#add'), ul = $('#sug'); let items = [], at = -1;
+  const close = () => { ul.hidden = true; app.style.minHeight = ''; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+  const mark = () => $$('li', ul).forEach((li, i) => { li.setAttribute('aria-selected', i === at);
+    if (i === at) { input.setAttribute('aria-activedescendant', li.id); li.scrollIntoView({block: 'nearest'}); } });
+  const show = () => {
+    const text = input.value.trim(), q = norm(text);
+    items = source(q).slice(0, 60);
+    if (text && ![...S.products, ...items.map(i => i.product)].some(p => norm(p.name) === q)) items.push({create: text});
+    at = q && items.length ? 0 : -1;
+    ul.innerHTML = items.map((it, i) => it.create ? `<li role="option" class="new" id="o${i}">+ Νέο προϊόν «${esc(it.create)}»</li>`
+      : `<li role="option" id="o${i}"><span>${highlight(it.product.name, q)}</span><small>${esc(it.note)}</small></li>`).join('');
+    ul.hidden = !items.length; input.setAttribute('aria-expanded', String(!!items.length)); mark();
+    // On phones the list could open behind the bottom menu or the keyboard: bring the field to the top of the screen.
+    if (items.length && innerWidth < 720 && input.getBoundingClientRect().top > 80) {
+      app.style.minHeight = app.offsetHeight + innerHeight + 'px';
+      scrollTo(0, scrollY + input.getBoundingClientRect().top - 12);
+    }
+  };
+  const choose = i => { const it = items[i]; if (!it) return; input.value = ''; close(); it.create ? create(it.create) : pick(it.product); };
+  input.oninput = input.onfocus = input.onclick = show;
+  input.onblur = close;
+  input.onkeydown = e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (ul.hidden) return show(); if (!items.length) return;
+      at = e.key === 'ArrowDown' ? (at + 1) % items.length : (at <= 0 ? items.length : at) - 1; mark(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (!ul.hidden) choose(at); }
+    else if (e.key === 'Escape') close();
+  };
+  ul.onmousedown = e => e.preventDefault(); // keep focus in the field while tapping or scrolling the list
+  ul.onclick = e => { const li = e.target.closest('li'); if (li) choose($$('li', ul).indexOf(li)); };
+}
+
+/* ---------- field binding for recipe and order pages (saved as you type) ---------- */
+function bindNum(el, obj, key, after) {
+  el.oninput = () => { const v = parseNum(el.value), bad = Number.isNaN(v);
+    el.classList.toggle('invalid', bad); el.setAttribute('aria-invalid', bad); obj[key] = bad ? null : v; save(); after?.(); };
+}
+// Enter in a quantity returns to the product field, so lines can be entered without leaving the keyboard.
+const enterToAdd = el => el.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#add').focus(); } };
+function focusQty(id) { const el = app.querySelector(`[data-line="${CSS.escape(id)}"] .q`); el?.focus(); el?.select(); el?.scrollIntoView({block: 'nearest'}); }
+
+/* ---------- pages ---------- */
+const emptyBox = (text, act, label, extra = '') => `<div class="empty"><p>${text}</p><div class="row"><button class="btn main" data-act="${act}">${label}</button>${extra}</div></div>`;
+const example = () => S.products.length || S.recipes.length || S.suppliers.length ? '' : '<button class="btn" data-act="example">Δείτε ένα παράδειγμα</button>';
+const NEW = {recipe: 'Νέα συνταγή', product: 'Νέο προϊόν', order: 'Νέα παραγγελία', supplier: 'Νέος προμηθευτής'};
+const header = (t, what, any) => `<div class="head"><h1>${t}</h1>${any ? `<button class="btn main" data-act="new-${what}">${NEW[what]}</button>` : ''}</div>`;
+
+const pages = {
+  recipes() {
+    const list = [...S.recipes].sort(byName);
+    app.innerHTML = header('Συνταγές', 'recipe', list.length) + (list.length ? `<ul class="list">${list.map(r => {
+      const c = recipeCost(r), pp = per(c.total, r.portions);
+      return `<li><a class="item" href="#/recipes/${esc(r.id)}"><span><b>${esc(r.name || 'Χωρίς όνομα')}</b><small>${count(r.lines.length, 'υλικό', 'υλικά')}${r.sizes.length ? ' · ' + count(r.sizes.length, 'μέγεθος', 'μεγέθη') : ''}${c.missing ? ' · <span class="issue" style="display:inline">ελλιπές κόστος</span>' : ''}</small></span>
+        <span class="r num"><b>${eur(c.total)}</b><small>${pp == null ? '' : eur(pp) + ' / μερίδα'}</small></span></a></li>`; }).join('')}</ul>`
+      : emptyBox('Φτιάξτε μια συνταγή για να δείτε το κόστος της.', 'new-recipe', NEW.recipe, example()));
+  },
+
+  products() {
+    app.innerHTML = header('Προϊόντα', 'product', S.products.length) + (S.products.length
+      ? '<input class="in" id="q" type="search" placeholder="Αναζήτηση" aria-label="Αναζήτηση προϊόντων" autocomplete="off" style="margin-bottom:12px"><div id="res"></div>'
+      : emptyBox('Προσθέστε τα υλικά σας με μονάδα μέτρησης, ποσότητα και τιμή.', 'new-product', NEW.product, example()));
+    if (!S.products.length) return;
+    const show = () => { const list = search(S.products, norm($('#q').value));
+      $('#res').innerHTML = list.length ? `<ul class="list">${list.map(p => `<li><button class="item" data-act="edit-product" data-id="${esc(p.id)}"><span><b>${esc(p.name)}</b><small>${
+        esc(p.supplierIds.map(i => get('suppliers', i)?.name).filter(Boolean).join(', ') || 'Χωρίς προμηθευτή')}</small></span><span class="r num"><b>${p.price == null ? 'Χωρίς τιμή' : eur(p.price)}</b><small>${
+        p.qty ? qtyUnit(p.qty, p.unit) : unitName(p.unit)}</small></span></button></li>`).join('')}</ul>` : '<p class="soft">Κανένα προϊόν δεν ταιριάζει.</p>'; };
+    $('#q').oninput = show; show();
+  },
+
+  suppliers() {
+    const list = [...S.suppliers].sort(byName);
+    app.innerHTML = header('Προμηθευτές', 'supplier', list.length) + (list.length ? `<ul class="list">${list.map(s =>
+      `<li style="display:flex;align-items:center;gap:8px"><a class="item" href="#/suppliers/${esc(s.id)}"><span><b>${esc(s.name)}</b><small>${
+      count(S.products.filter(p => p.supplierIds.includes(s.id)).length, 'προϊόν', 'προϊόντα')}${s.phone ? ` · <span class="num">${esc(s.phone)}</span>` : ''}</small>${s.channels.length ? `<span class="tags">${tags(s)}</span>` : ''}</span></a>
+      <button class="btn" data-act="order-from" data-id="${esc(s.id)}">Παραγγελία</button></li>`).join('')}</ul>`
+      : emptyBox('Προσθέστε προμηθευτές και συνδέστε τους με τα προϊόντα σας.', 'new-supplier', NEW.supplier));
+  },
+
+  orders() {
+    const list = S.orders.map((o, i) => [o, i]).sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).map(x => x[0]);
+    app.innerHTML = header('Παραγγελίες', 'order', list.length) + (list.length ? `<ul class="list">${list.map(o =>
+      `<li><a class="item" href="#/orders/${esc(o.id)}"><span><b>${esc(orderSupplier(o))}</b><small>${count(o.lines.length, 'προϊόν', 'προϊόντα')}</small></span><span class="r num">${dateFmt(o.date)}</span></a></li>`).join('')}</ul>`
+      : emptyBox('Διαλέξτε προμηθευτή και γράψτε τι χρειάζεστε.', 'new-order', NEW.order));
+  },
+
+  supplier(s) {
+    const list = S.products.filter(p => p.supplierIds.includes(s.id)).sort(byName);
+    app.innerHTML = `<a class="link" href="#/suppliers">‹ Προμηθευτές</a>
+      <div class="head"><div style="min-width:0;overflow-wrap:anywhere"><h1>${esc(s.name)}</h1>${s.phone ? `<a class="link" style="padding:6px 0" href="tel:${esc(s.phone.replace(/[^\d+]/g, ''))}">${esc(s.phone)}</a>` : ''}${s.email ? `<div class="soft">${esc(s.email)}</div>` : ''}${s.channels.length ? `<div class="tags">${tags(s)}</div>` : ''}</div>
+      <div class="row"><button class="btn" data-act="edit-supplier" data-id="${esc(s.id)}">Επεξεργασία</button><button class="btn main" data-act="order-from" data-id="${esc(s.id)}">${NEW.order}</button></div></div>
+      <h2>Προϊόντα</h2>
+      ${list.length ? `<ul class="list">${list.map(p => `<li style="display:flex;align-items:center;gap:8px"><button class="item" data-act="edit-product" data-id="${esc(p.id)}"><span><b>${esc(p.name)}</b></span><span class="r num soft">${unitPrice(p) || 'Χωρίς τιμή'}</span></button>
+        <button class="x" data-off="${esc(p.id)}" aria-label="Αφαίρεση από προμηθευτή: ${esc(p.name)}">×</button></li>`).join('')}</ul>` : '<p class="soft">Κανένα προϊόν ακόμα. Γράψτε παρακάτω για να προσθέσετε.</p>'}
+      ${comboHtml('Προσθήκη προϊόντος…')}`;
+    // × only unlinks the product from this supplier; the product itself stays.
+    $$('[data-off]').forEach(b => b.onclick = () => { const p = get('products', b.dataset.off);
+      removeWithUndo(`Αφαιρέθηκε από ${s.name}: ${p.name}`, () => { p.supplierIds = p.supplierIds.filter(i => i !== s.id); }); });
+    const add = p => { if (!p.supplierIds.includes(s.id)) { p.supplierIds.push(s.id); save(); } render(); $('#add').focus(); };
+    combo(q => { const all = search(S.products, q), has = p => p.supplierIds.includes(s.id);
+      return [...all.filter(p => !has(p)).map(product => ({product, note: product.supplierIds.map(i => get('suppliers', i)?.name).filter(Boolean).join(', ')})),
+        ...(q ? all.filter(has).map(product => ({product, note: 'υπάρχει ήδη'})) : [])]; },
+      add, text => productDialog(null, {name: text, supplierIds: [s.id]}, add));
+  },
+
+  recipe(r) {
+    app.innerHTML = `<a class="link" href="#/recipes">‹ Συνταγές</a>
+      <input class="in title-in" id="name" value="${esc(r.name)}" placeholder="Όνομα συνταγής" aria-label="Όνομα συνταγής" autocomplete="off">
+      <div class="totals"><div><span>Κόστος συνταγής</span><strong id="tot"></strong></div>
+        <div><span>Ανά μερίδα</span><strong id="pp"></strong></div></div>
+      <p class="note" id="miss" hidden></p>
+      <div class="facts"><label class="f">Μερίδες<input class="in q" id="portions" inputmode="decimal" value="${inNum(r.portions)}" autocomplete="off"></label>
+        <label class="f">Τελική ποσότητα<input class="in q" id="yq" inputmode="decimal" value="${inNum(r.yieldQty)}" autocomplete="off"></label>
+        <select class="in" id="yu" aria-label="Μονάδα τελικής ποσότητας">${opts(Object.keys(UNITS), r.yieldUnit)}</select></div>
+      <p class="soft"><span id="yp"></span><span id="yh">Τελική ποσότητα: πόσο βγάζει έτοιμη. Μόνο αν μπαίνει ως υλικό σε άλλη συνταγή.</span></p>
+      <h2>Υλικά</h2>
+      ${r.lines.length ? `<ul class="list recipe-lines">${r.lines.map(l => { const p = lineItem(l), n = esc(lineName(l));
+        const units = p ? [...new Set([...sameKind(p.yieldUnit ?? p.unit), l.unit])] : [l.unit];
+        return `<li class="line" data-line="${esc(l.id)}"><span class="name">${p && l.recipeId ? `<a href="#/recipes/${esc(p.id)}">${n}</a> <span class="soft" style="font-weight:400">συνταγή</span>` : n}<span class="issue"></span></span>
+        <input class="in q" inputmode="decimal" value="${inNum(l.qty)}" aria-label="Ποσότητα: ${n}" autocomplete="off">
+        <select class="in" aria-label="Μονάδα: ${n}">${opts(units, l.unit)}</select><span class="cost num"></span>
+        <button class="x" aria-label="Αφαίρεση: ${n}">×</button></li>`; }).join('')}</ul>` : ''}
+      ${comboHtml('Προσθήκη υλικού ή συνταγής…')}
+      <h2>Μεγέθη</h2>
+      ${r.sizes.map(z => `<section class="size" data-size="${esc(z.id)}"><div class="top">
+        <label class="f">Όνομα μεγέθους<input class="in zn" value="${esc(z.name)}" placeholder="π.χ. Μεγάλο ταψί" autocomplete="off"></label>
+        <label class="f">Φορές η συνταγή<input class="in q zf" inputmode="text" value="${inNum(z.factor)}" autocomplete="off"></label>
+        <label class="f">Μερίδες<input class="in q zp" inputmode="decimal" value="${inNum(z.portions)}" autocomplete="off"></label>
+        <button class="x" aria-label="Διαγραφή μεγέθους">×</button></div>
+        <div class="totals"><div><span>Κόστος μεγέθους</span><strong class="zc"></strong></div><div><span>Ανά μερίδα</span><strong class="zpp"></strong></div></div>
+        <details><summary>Ποσότητες υλικών</summary><table></table></details></section>`).join('')}
+      <p class="soft" style="margin:10px 0"${r.sizes.length ? '' : ' hidden'}>Φορές η συνταγή: 2 = διπλή συνταγή, 0,5 ή 1/2 = μισή.</p>
+      <button class="btn" id="addsize">Νέο μέγεθος</button>
+      <div class="end"><button class="btn bad" id="del">Διαγραφή συνταγής</button></div>`;
+
+    const update = () => {
+      const c = recipeCost(r), put = (el, v) => el.textContent = v;
+      put($('#tot'), eur(c.total)); put($('#pp'), eur(per(c.total, r.portions)));
+      put($('#yp'), recipePrice(r)); $('#yh').hidden = !!r.yieldQty;
+      $('#miss').hidden = !c.missing;
+      put($('#miss'), `Το κόστος είναι ελλιπές: ${count(c.missing, 'υλικό θέλει συμπλήρωση', 'υλικά θέλουν συμπλήρωση')}.`);
+      r.lines.forEach(l => { const li = app.querySelector(`[data-line="${CSS.escape(l.id)}"]`), x = lineCost(l); put($('.cost', li), eur(x.cost)); put($('.issue', li), x.issue); });
+      r.sizes.forEach(z => { const el = app.querySelector(`[data-size="${CSS.escape(z.id)}"]`), cost = z.factor ? c.total * z.factor : null;
+        put($('.zc', el), eur(cost)); put($('.zpp', el), eur(cost == null ? null : per(cost, z.portions)));
+        $('table', el).innerHTML = r.lines.map(l => `<tr><td>${esc(lineName(l))}</td><td class="num">${l.qty == null || !z.factor ? '–' : qtyFmt.format(l.qty * z.factor) + ' ' + unitName(l.unit)}</td></tr>`).join(''); });
+    };
+    $('#name').oninput = e => { r.name = e.target.value.trim(); save(); };
+    bindNum($('#portions'), r, 'portions', update); bindNum($('#yq'), r, 'yieldQty', update);
+    $('#yu').onchange = e => { r.yieldUnit = e.target.value; save(); update(); };
+    r.lines.forEach(l => { const li = app.querySelector(`[data-line="${CSS.escape(l.id)}"]`);
+      bindNum($('.q', li), l, 'qty', update); enterToAdd($('.q', li));
+      $('select', li).onchange = e => { l.unit = e.target.value; save(); update(); };
+      $('.x', li).onclick = () => removeWithUndo('Το υλικό αφαιρέθηκε', () => { r.lines = r.lines.filter(x => x !== l); }); });
+    r.sizes.forEach(z => { const el = app.querySelector(`[data-size="${CSS.escape(z.id)}"]`);
+      $('.zn', el).oninput = e => { z.name = e.target.value.trim(); save(); };
+      bindNum($('.zf', el), z, 'factor', update); bindNum($('.zp', el), z, 'portions', update);
+      $('.x', el).onclick = () => removeWithUndo('Το μέγεθος διαγράφηκε', () => { r.sizes = r.sizes.filter(x => x !== z); }); });
+    $('#addsize').onclick = () => { const z = {id: uid(), name: '', factor: 1, portions: r.portions}; r.sizes.push(z); save(); render(); app.querySelector(`[data-size="${CSS.escape(z.id)}"] .zn`).focus(); };
+    $('#del').onclick = () => {
+      const used = S.recipes.filter(x => x !== r && x.lines.some(l => l.recipeId === r.id));
+      const del = () => removeWithUndo('Η συνταγή διαγράφηκε', () => {
+        S.recipes = S.recipes.filter(x => x !== r);
+        S.recipes.forEach(x => x.lines = x.lines.filter(l => l.recipeId !== r.id));
+      }, '#/recipes');
+      if (used.length) ask(`Διαγραφή: ${r.name || 'Χωρίς όνομα'};`, `Θα αφαιρεθεί και από: ${used.map(x => x.name || 'Χωρίς όνομα').join(', ')}. Το κόστος τους θα αλλάξει.`, 'Διαγραφή', del);
+      else del();
+    };
+    const add = p => { const sub = S.recipes.includes(p), key = sub ? 'recipeId' : 'productId', unit = sub ? p.yieldUnit : p.unit;
+      let l = r.lines.find(x => x[key] === p.id);
+      if (!l) { r.lines.push(l = {id: uid(), productId: '', recipeId: '', [key]: p.id, qty: null, unit: {kg: 'g', l: 'ml'}[unit] ?? unit}); save(); }
+      render(); focusQty(l.id); };
+    // Recipes that already contain this one are left out: a recipe can never end up inside itself.
+    const subs = () => S.recipes.filter(x => x.name && x !== r && !contains(x, r.id));
+    combo(q => search([...S.products, ...subs()], q).map(x => ({product: x, note: S.recipes.includes(x)
+      ? 'συνταγή · ' + (recipePrice(x) || 'χωρίς τελική ποσότητα') : unitPrice(x) || 'χωρίς τιμή'})), add, text => productDialog(null, {name: text}, add));
+    update();
+  },
+
+  order(o) {
+    const sup = get('suppliers', o.supplierId), channels = sup?.channels ?? [];
+    app.innerHTML = `<a class="link" href="#/orders">‹ Παραγγελίες</a>
+      <div class="head"><h1>${esc(orderSupplier(o))}</h1><div class="row"><input class="in" type="date" id="date" value="${esc(o.date)}" aria-label="Ημερομηνία" style="width:auto"></div></div>
+      ${o.lines.length ? `<ul class="list order-lines">${o.lines.map(l => { const n = esc(orderLineName(l)); return `<li class="line" data-line="${esc(l.id)}"><span class="name">${n}</span>
+        <input class="in q" inputmode="decimal" value="${inNum(l.qty)}" aria-label="Ποσότητα: ${n}" autocomplete="off">
+        <select class="in" aria-label="Μονάδα: ${n}">${opts(Object.keys(ORDER_UNITS), l.unit)}</select><button class="x" aria-label="Αφαίρεση: ${n}">×</button></li>`; }).join('')}</ul>` : ''}
+      ${comboHtml('Γράψτε προϊόν…')}
+      ${o.lines.length ? `<h2>Μήνυμα</h2><div class="msg"><p id="msg"></p><button class="x" id="copy" aria-label="Αντιγραφή κειμένου" title="Αντιγραφή κειμένου">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg></button></div>
+        <div class="row" style="justify-content:space-between"><label class="switch"><input type="checkbox" role="switch" id="wrap"${o.plain ? '' : ' checked'}>Συνοδευτικό κείμενο</label>
+        <button class="link" id="edittext"${o.plain ? ' hidden' : ''}>Επεξεργασία κειμένου</button></div>
+        <div class="row" style="margin-top:8px">${channels.map(c => `<a class="btn main send" data-c="${c}">${CHANNELS[c]}</a>`).join('')}${navigator.share ? '<button class="btn" id="share">Κοινή χρήση</button>' : ''}</div>
+        ${sup && !channels.length ? `<p class="soft" style="margin-top:8px">Για αποστολή με ένα πάτημα, <a class="link" style="padding:0" href="#/suppliers/${esc(sup.id)}">επιλέξτε Viber, email ή SMS στον προμηθευτή</a>.</p>` : ''}` : ''}
+      <div class="end"><button class="btn bad" id="del">Διαγραφή παραγγελίας</button></div>`;
+    const update = () => { if (!o.lines.length) return; $('#msg').textContent = orderText(o); $$('.send').forEach(a => a.href = channelLink(a.dataset.c, sup, o)); };
+    $('#date').onchange = e => { o.date = e.target.value; save(); update(); };
+    o.lines.forEach(l => { const li = app.querySelector(`[data-line="${CSS.escape(l.id)}"]`);
+      bindNum($('.q', li), l, 'qty', update); enterToAdd($('.q', li));
+      $('select', li).onchange = e => { l.unit = e.target.value; save(); update(); };
+      $('.x', li).onclick = () => removeWithUndo('Το προϊόν αφαιρέθηκε', () => { o.lines = o.lines.filter(x => x !== l); }); });
+    $('#del').onclick = () => removeWithUndo('Η παραγγελία διαγράφηκε', () => { S.orders = S.orders.filter(x => x !== o); }, '#/orders');
+    // Never send a list with blank quantities by accident.
+    const ready = () => { const l = o.lines.find(x => !x.qty); if (l) { focusQty(l.id); toast(`Λείπει ποσότητα: ${orderLineName(l)}`); } return !l; };
+    if ($('#copy')) $('#copy').onclick = async () => { if (!ready()) return;
+      if (await copyText(orderText(o))) toast('Αντιγράφηκε');
+      else { openDialog(`<h2>Κείμενο παραγγελίας</h2><textarea class="in" rows="10" readonly>${esc(orderText(o))}</textarea><div class="foot"><button class="btn" data-close>Κλείσιμο</button></div>`); $('textarea', dlg).select(); } };
+    if ($('#share')) $('#share').onclick = async () => { if (!ready()) return;
+      try { await navigator.share({text: orderText(o)}); } catch (e) { if (e.name !== 'AbortError') toast('Η αποστολή δεν έγινε. Δοκιμάστε αντιγραφή.'); } };
+    // The choice belongs to this order and is also the starting point for the next new one.
+    if ($('#wrap')) $('#wrap').onchange = e => { o.plain = S.plain = !e.target.checked; save(); $('#edittext').hidden = o.plain; update(); };
+    if ($('#edittext')) $('#edittext').onclick = () => textDialog(o);
+    // Real links, so the phone opens the app directly.
+    $$('.send').forEach(a => a.onclick = e => { if (!ready()) return e.preventDefault();
+      if (a.dataset.c === 'viber' && sup.phone) copyText(orderText(o)).then(ok => toast(ok ? 'Αντιγράφηκε. Κάντε επικόλληση στο Viber.' : 'Η αντιγραφή δεν έγινε. Αντιγράψτε το κείμενο από το μήνυμα.')); });
+    update();
+    const known = !!sup;
+    const add = p => { let l = o.lines.find(x => x.productId === p.id);
+      if (known && !p.supplierIds.includes(o.supplierId)) { p.supplierIds.push(o.supplierId); save(); }
+      if (!l) { const last = S.orders.flatMap(x => x.lines).filter(x => x.productId === p.id).pop();
+        o.lines.push(l = {id: uid(), productId: p.id, name: p.name, qty: null, unit: last?.unit ?? {g: 'kg', ml: 'l'}[p.unit] ?? p.unit}); save(); }
+      render(); focusQty(l.id); };
+    // This supplier's products first. Others appear only while typing; choosing one links it to the supplier.
+    combo(q => { const all = search(S.products, q), mine = all.filter(p => p.supplierIds.includes(o.supplierId));
+      return [...mine.map(product => ({product, note: ''})), ...(q || !known ? all.filter(p => !mine.includes(p)).map(product => ({product, note: known ? 'σύνδεση με προμηθευτή' : ''})) : [])]; },
+      add, t => productDialog(null, {name: t, supplierIds: known ? [o.supplierId] : []}, add));
+  },
+};
+
+/* ---------- routing ---------- */
+function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
+function render() {
+  drawLogo();
+  const [, page = 'recipes', id] = location.hash.split('/');
+  const tab = ['recipes', 'products', 'orders', 'suppliers'].includes(page) ? page : 'recipes';
+  $$('nav a').forEach(a => a.hash === '#/' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  const item = id && tab !== 'products' && get(tab, id);
+  item ? pages[tab.slice(0, -1)](item) : pages[tab]();
+  if (memoryOnly) app.insertAdjacentHTML('afterbegin', '<p class="note" style="margin-top:0">Προεπισκόπηση: εδώ οι αλλαγές δεν αποθηκεύονται.</p>');
+}
+addEventListener('hashchange', () => { if (dlg.open) dlg.close(); render(); scrollTo(0, 0); });
+app.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const id = b.dataset.id;
+  ({'new-recipe': () => { const r = {id: uid(), name: '', portions: null, yieldQty: null, yieldUnit: 'g', lines: [], sizes: []}; S.recipes.push(r); save(); location.hash = '#/recipes/' + r.id; setTimeout(() => $('#name')?.focus(), 50); },
+    'new-product': () => productDialog(), 'edit-product': () => productDialog(get('products', id)),
+    'new-supplier': () => supplierDialog(), 'edit-supplier': () => supplierDialog(get('suppliers', id)),
+    'new-order': () => newOrder(), 'order-from': () => newOrder(id), example: loadExample})[b.dataset.act]();
+});
+S = load(); render();
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
