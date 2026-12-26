@@ -201,6 +201,8 @@ legend{font-size:.88rem;color:var(--soft);padding:0;margin-bottom:6px}
 .fields>small{overflow-wrap:anywhere}
 .review [type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--blue)}
 .btn:disabled{opacity:.45;cursor:default}
+#settings.alert{position:relative}
+#settings.alert::after{content:'';position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:var(--bad)}
 .err{color:var(--bad);font-size:.9rem}
 .err:empty{display:none}
 #toast{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:calc(77px + env(safe-area-inset-bottom));background:var(--ink);color:var(--on-ink);
@@ -315,13 +317,16 @@ function load() {
   let raw = null;
   try { raw = localStorage.getItem(KEY); localStorage.setItem(KEY + '-test', '1'); localStorage.removeItem(KEY + '-test'); }
   catch { memoryOnly = true; }
-  if (!raw) return blank();
+  // Without the data, forget what was synced; otherwise an emptied device would look like one where everything was deleted.
+  const forget = () => { try { localStorage.removeItem('kostologio-base'); } catch {} return blank(); };
+  if (!raw) return forget();
   try { return clean(JSON.parse(raw)); }
-  catch { try { localStorage.setItem(KEY + '-damaged', raw); } catch {} return blank(); }
+  catch { try { localStorage.setItem(KEY + '-damaged', raw); } catch {} return forget(); }
 }
 function save() {
   hideToast();
   if (memoryOnly) return;
+  syncSoon();
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch { toast('Η αποθήκευση απέτυχε. Κατεβάστε αντίγραφο ασφαλείας.'); }
 }
@@ -504,17 +509,17 @@ function findItem(name, list) {
   return hits.length === 1 ? hits[0] : null;
 }
 
-/* Gemini. The key stays in this browser: it is kept apart from the data, so backups never contain it. */
+/* Gemini. The key is kept apart from the data, so backups never contain it. It leaves this browser only through the sync login. */
 const GEMINI_KEY = 'kostologio-gemini', GEMINI_MODELS = ['gemini-flash-latest', 'gemini-3.8-flash'];
 let geminiKey = '';
 try { geminiKey = localStorage.getItem(GEMINI_KEY) ?? ''; } catch {}
-const setGeminiKey = k => { geminiKey = k; try { k ? localStorage.setItem(GEMINI_KEY, k) : localStorage.removeItem(GEMINI_KEY); } catch {} };
+const setGeminiKey = k => { geminiKey = k; try { k ? localStorage.setItem(GEMINI_KEY, k) : localStorage.removeItem(GEMINI_KEY); } catch {} syncSoon(); };
 
 function keyDialog(done) {
   openDialog(`<form class="stack" novalidate><h2>Ανάγνωση με Gemini</h2>
     <p>Χρειάζεται ένα δικό σας κλειδί από το <a class="link" style="padding:0" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Αντιγράψτε το και επικολλήστε το εδώ.</p>
     <label class="f">Κλειδί Gemini API<input class="in" name="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-    <p class="soft">Το κλειδί μένει μόνο σε αυτή τη συσκευή και δεν μπαίνει στα αντίγραφα ασφαλείας. Οι φωτογραφίες και τα ονόματα των προϊόντων και των συνταγών σας στέλνονται στη Google για την ανάγνωση.</p>
+    <p class="soft">${login ? 'Το κλειδί αποθηκεύεται στον λογαριασμό σας, για όλες τις συσκευές,' : 'Το κλειδί μένει μόνο σε αυτή τη συσκευή'} και δεν μπαίνει στα αντίγραφα ασφαλείας. Οι φωτογραφίες και τα ονόματα των προϊόντων και των συνταγών σας στέλνονται στη Google για την ανάγνωση.</p>
     <p class="err" role="alert"></p>
     <div class="foot" style="margin-top:0">${geminiKey ? '<button type="button" class="btn bad" id="nokey">Διαγραφή</button>' : ''}<button type="button" class="btn" data-close>Άκυρο</button><button class="btn main">Αποθήκευση</button></div></form>`);
   const f = $('form', dlg); f.elements.key.focus();
@@ -865,10 +870,14 @@ function settingsDialog() {
     <input type="file" id="logofile" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
     <h3>Κείμενο παραγγελίας</h3><button class="btn" id="text">Επεξεργασία κειμένου</button>
     <h3>Ανάγνωση φωτογραφιών</h3><button class="btn" id="gemini">${geminiKey ? 'Αλλαγή κλειδιού Gemini' : 'Προσθήκη κλειδιού Gemini'}</button>
-    <h3>Αντίγραφο ασφαλείας</h3><p class="soft">Τα δεδομένα αποθηκεύονται μόνο σε αυτή τη συσκευή και σε αυτόν τον browser. Με το αρχείο τα κρατάτε ασφαλή ή τα μεταφέρετε σε άλλη συσκευή.</p>
+    ${CLOUD.projectId ? `<h3>Συγχρονισμός συσκευών</h3>${login ? `<p class="soft">${esc(login.email)}<br><span id="syncinfo">${syncText()}</span></p>` : ''}
+    <div class="row"${login ? ' style="margin-top:12px"' : ''}>${!login || syncState === 'login' ? '<button class="btn" id="signin">Σύνδεση</button>' : ''}${login ? '<button class="btn" id="signout">Αποσύνδεση</button>' : ''}</div>` : ''}
+    <h3>Αντίγραφο ασφαλείας</h3><p class="soft">${login ? '' : 'Τα δεδομένα αποθηκεύονται μόνο σε αυτή τη συσκευή και σε αυτόν τον browser. '}Με το αρχείο κρατάτε τα δεδομένα ασφαλή ή τα μεταφέρετε σε άλλη συσκευή.</p>
     <div class="row" style="margin-top:16px"><button class="btn" id="exp">Λήψη αρχείου</button><button class="btn" id="imp">Φόρτωση από αρχείο</button></div>
     <input type="file" id="file" accept=".json,application/json" hidden><p class="err" role="alert" style="margin-top:10px"></p>
     <div class="foot"><button class="btn" data-close>Κλείσιμο</button></div>`);
+  if ($('#signin')) $('#signin').onclick = () => { dlg.close(); loginDialog(); };
+  if ($('#signout')) $('#signout').onclick = () => { signOut(); dlg.close(); toast('Αποσυνδεθήκατε. Τα δεδομένα μένουν και σε αυτή τη συσκευή.'); };
   $('#gemini').onclick = () => { dlg.close(); keyDialog(); };
   $('#text').onclick = () => { dlg.close(); textDialog(); };
   $('#logo').onclick = () => $('#logofile').click();
@@ -888,7 +897,7 @@ function settingsDialog() {
     try { d = clean(JSON.parse(await file.text())); }
     catch { e.target.value = ''; return $('.err', dlg).textContent = 'Το αρχείο δεν είναι αντίγραφο αυτής της εφαρμογής.'; }
     dlg.close();
-    ask('Αντικατάσταση δεδομένων;', `Το αρχείο έχει ${count(d.products.length, 'προϊόν', 'προϊόντα')}, ${count(d.recipes.length, 'συνταγή', 'συνταγές')} και ${count(d.orders.length, 'παραγγελία', 'παραγγελίες')}. Θα αντικαταστήσει ό,τι υπάρχει τώρα σε αυτή τη συσκευή.`,
+    ask('Αντικατάσταση δεδομένων;', `Το αρχείο έχει ${count(d.products.length, 'προϊόν', 'προϊόντα')}, ${count(d.recipes.length, 'συνταγή', 'συνταγές')} και ${count(d.orders.length, 'παραγγελία', 'παραγγελίες')}. Θα αντικαταστήσει ό,τι υπάρχει τώρα ${login ? 'σε όλες τις συσκευές' : 'σε αυτή τη συσκευή'}.`,
       'Αντικατάσταση', () => removeWithUndo('Τα δεδομένα φορτώθηκαν', () => { S = d; }, '#/recipes'));
   };
 }
@@ -902,6 +911,194 @@ function loadExample() {
   S.recipes.push({id: uid(), name: 'Κέικ (παράδειγμα)', portions: 10, yieldQty: null, yieldUnit: 'g', lines: p.map((x, i) => ({id: uid(), productId: x.id, qty: q[i][0], unit: q[i][1]})),
     sizes: [{id: uid(), name: 'Μεγάλο ταψί', factor: 2, portions: 24}]});
   save(); render();
+}
+
+/* ---------- sync between devices (Firebase: Firestore + email login, plain REST) ---------- */
+// These two values only name the project; they are not secrets. Access is decided by the login and by firestore.rules.
+const CLOUD = {projectId: '', apiKey: ''};
+const AUTH_KEY = 'kostologio-login', BASE_KEY = 'kostologio-base';
+const readJson = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+let login = CLOUD.projectId ? readJson(AUTH_KEY) : null, token = null, syncState = '', syncedAt = null;
+
+// The data as separate records, so two devices can change different things without overwriting each other.
+const LISTS_KEPT = ['suppliers', 'products', 'recipes', 'orders'];
+function toRecords(s, gemini) {
+  const m = new Map(LISTS_KEPT.flatMap(k => s[k].map(x => [k + '_' + x.id, x])));
+  return m.set('settings', {text: s.text, plain: s.plain}).set('logo', {logo: s.logo}).set('gemini', {key: gemini});
+}
+function fromRecords(m) {
+  const s = {...blank(), ...m.get('settings'), ...m.get('logo')};
+  m.forEach((x, k) => { const list = k.split('_', 1)[0]; if (LISTS_KEPT.includes(list)) s[list].push(x); });
+  return {s: clean(s), gemini: typeof m.get('gemini')?.key === 'string' ? m.get('gemini').key : ''};
+}
+const tidyRecords = m => { const x = fromRecords(m); return toRecords(x.s, x.gemini); };
+
+// Combines two versions of a record that both changed since b. Different fields and lines are both kept; for the same field this device wins.
+function merge3(b, l, r) {
+  if (same(l, b) || same(l, r)) return r;
+  if (same(r, b)) return l;
+  if (Array.isArray(l) && Array.isArray(r)) {
+    const old = Array.isArray(b) ? b : [];
+    if (![...l, ...r].every(x => x?.id)) return [...l.filter(x => r.includes(x) || !old.includes(x)), ...r.filter(x => !l.includes(x) && !old.includes(x))];
+    const by = (list, id) => list.find(x => x.id === id);
+    return [...l.flatMap(x => { const rx = by(r, x.id), bx = by(old, x.id); return rx ? [merge3(bx, x, rx)] : bx && same(bx, x) ? [] : [x]; }),
+      ...r.filter(x => !by(l, x.id) && !same(by(old, x.id), x))];
+  }
+  if (l && r && typeof l === 'object' && typeof r === 'object') return Object.fromEntries(Object.keys({...r, ...l}).map(k => [k, merge3(b?.[k], l[k], r[k])]));
+  return l;
+}
+function mergeRecords(base, mine, cloud) {
+  const out = new Map();
+  for (const k of new Set([...mine.keys(), ...cloud.keys()])) {
+    const b = base.get(k), l = mine.get(k), r = cloud.get(k);
+    if (l && r) out.set(k, merge3(b, l, r));
+    else if (l) { if (!b || !same(l, b)) out.set(k, l); } // deleted elsewhere, unless it was changed here meanwhile
+    else if (!b || !same(r, b)) out.set(k, r); // deleted here, unless it was changed elsewhere meanwhile
+  }
+  return out;
+}
+// First time this device joins: products and suppliers with the same name become one. The shared version wins and only its gaps are filled.
+function joinByName(mine, cloud) {
+  const swap = [], named = new Map();
+  cloud.forEach((x, k) => { if (/^(products|suppliers)_/.test(k) && norm(x.name)) named.set(k.split('_', 1)[0] + norm(x.name), k); });
+  mine.forEach((x, k) => { const to = named.get(k.split('_', 1)[0] + norm(x.name)); if (to && to !== k && !cloud.has(k) && x.id) swap.push([x.id, cloud.get(to).id]); });
+  let text = JSON.stringify([...mine.values()]);
+  for (const [from, to] of swap) text = text.replaceAll(JSON.stringify(from), JSON.stringify(to));
+  const keys = [...mine.keys()], out = new Map();
+  JSON.parse(text).forEach((x, i) => {
+    const k = x.id ? keys[i].split('_', 1)[0] + '_' + x.id : keys[i], r = cloud.get(k), empty = v => v == null || v === '' || v === false || Array.isArray(v) && !v.length;
+    if (!r) return out.set(k, x);
+    const y = Object.fromEntries(Object.keys(r).map(f => [f, empty(r[f]) ? x[f] : r[f]]));
+    if (k.startsWith('products_')) { const p = r.price == null && x.price != null ? x : r; Object.assign(y, {price: p.price, qty: p.qty, unit: p.unit}); }
+    out.set(k, y);
+  });
+  return out;
+}
+
+const AUTH_ERRORS = {INVALID_LOGIN_CREDENTIALS: 'Λάθος email ή κωδικός.', INVALID_PASSWORD: 'Λάθος email ή κωδικός.', EMAIL_NOT_FOUND: 'Λάθος email ή κωδικός.', INVALID_EMAIL: 'Το email δεν φαίνεται σωστό.',
+  USER_DISABLED: 'Ο λογαριασμός είναι απενεργοποιημένος.', TOO_MANY_ATTEMPTS_TRY_LATER: 'Πολλές προσπάθειες. Δοκιμάστε ξανά σε λίγο.'};
+async function call(url, body, headers = {}) {
+  let res;
+  try { res = await fetch(url, {method: 'POST', signal: AbortSignal.timeout(30000), headers: {'content-type': 'application/json', ...headers}, body: JSON.stringify(body)}); }
+  catch { throw Object.assign(new Error('Δεν υπάρχει σύνδεση'), {offline: true}); }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) { const e = (Array.isArray(data) ? data[0] : data)?.error ?? {}; throw Object.assign(new Error(e.message ?? res.status), {status: res.status, code: String(e.message ?? '').split(' ')[0], reason: e.status}); }
+  return data;
+}
+const authCall = (method, body) => call(`https://identitytoolkit.googleapis.com/v1/accounts:${method}?key=${CLOUD.apiKey}`, body).catch(e => {
+  throw e.offline ? new Error('Δεν υπάρχει σύνδεση. Ελέγξτε το internet.') : new Error(AUTH_ERRORS[e.code] ?? 'Η σύνδεση απέτυχε. Δοκιμάστε ξανά.'); });
+async function idToken() {
+  if (token && token.until > Date.now()) return token.id;
+  const d = await call(`https://securetoken.googleapis.com/v1/token?key=${CLOUD.apiKey}`, {grant_type: 'refresh_token', refresh_token: login.refresh})
+    .catch(e => { throw e.status === 400 ? Object.assign(e, {signedOut: true}) : e; });
+  if (!login) throw new Error('signed out');
+  login.refresh = d.refresh_token; localStorage.setItem(AUTH_KEY, JSON.stringify(login));
+  token = {id: d.id_token, until: Date.now() + (d.expires_in - 120) * 1000};
+  return token.id;
+}
+
+// Screens hold on to the records they show, so new data only comes in while nothing is being typed.
+const busy = () => dlg.open || !!document.activeElement?.matches('input:not([type=checkbox]),textarea,select');
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch { return false; } };
+
+async function syncOnce() {
+  const uid = login.uid, root = `projects/${CLOUD.projectId}/databases/(default)/documents`, api = `https://firestore.googleapis.com/v1/${root}`;
+  const auth = {authorization: 'Bearer ' + await idToken()};
+  if (!store()) throw Object.assign(new Error(), {full: true}); // what is on screen must be saved here before it is compared
+  let base = readJson(BASE_KEY); if (base?.uid !== uid) base = {uid, since: null, rec: {}};
+  const first = !base.since;
+  const got = await call(`${api}/users/${uid}:runQuery`, {structuredQuery: {from: [{collectionId: 'records'}], orderBy: [{field: {fieldPath: 'at'}}],
+    ...(first ? {} : {where: {fieldFilter: {field: {fieldPath: 'at'}, op: 'GREATER_THAN', value: {timestampValue: base.since}}}})}}, auth);
+  if (login?.uid !== uid) return false;
+  const news = got.filter(x => x.document).map(({document: d}) => ({k: decodeURIComponent(d.name.split('/').pop()), t: d.updateTime, j: d.fields.gone?.booleanValue ? null : d.fields.json.stringValue}))
+    .filter(x => base.rec[x.k]?.t !== x.t);
+  const parse = rec => new Map(Object.entries(rec).filter(([, x]) => x.j).map(([k, x]) => [k, JSON.parse(x.j)]));
+  const mine = () => tidyRecords(toRecords(S, geminiKey));
+  const wait = news.length > 0 && busy(), rec = {...base.rec}; let cloud, now = mine();
+  if (!wait) {
+    news.forEach(x => rec[x.k] = {j: x.j, t: x.t});
+    const old = tidyRecords(parse(base.rec)); cloud = tidyRecords(parse(rec));
+    if (first && news.length) { try { localStorage.setItem(KEY + '-before-sync', JSON.stringify(S)); } catch {} now = joinByName(now, cloud); }
+    const all = fromRecords(mergeRecords(old, now, cloud)), next = toRecords(all.s, all.gemini);
+    if (news.length && !same([...next], [...mine()])) {
+      const before = S; S = all.s;
+      if (!store()) { S = before; throw Object.assign(new Error(), {full: true}); }
+      if (all.gemini !== geminiKey) setGeminiKey(all.gemini);
+      hideToast(); const y = scrollY; render(); scrollTo(0, y);
+    }
+    now = next;
+    // Ten seconds of overlap, so a record saved by another device at the same moment is not missed.
+    base = {uid, since: new Date(Date.parse(got.find(x => x.readTime).readTime) - 10000).toISOString(), rec};
+  } else cloud = tidyRecords(parse(rec));
+  const keep = () => { if (login?.uid === uid) try { localStorage.setItem(BASE_KEY, JSON.stringify(base)); } catch {} };
+  keep();
+  const held = new Set(wait ? news.map(x => x.k) : []), dirty = [...new Set([...now.keys(), ...cloud.keys()])].filter(k => !held.has(k) && !same(now.get(k), cloud.get(k)));
+  for (let i = 0; i < dirty.length; i += 200) {
+    const part = dirty.slice(i, i + 200).map(k => [k, now.has(k) ? JSON.stringify(now.get(k)) : null]);
+    // Each write names the version it replaces. If another device was faster it is refused, and the next round merges the two.
+    const done = await call(`${api}:commit`, {writes: part.map(([k, j]) => ({
+      update: {name: `${root}/users/${uid}/records/${encodeURIComponent(k)}`, fields: j ? {json: {stringValue: j}} : {gone: {booleanValue: true}}},
+      updateTransforms: [{fieldPath: 'at', setToServerValue: 'REQUEST_TIME'}], currentDocument: base.rec[k] ? {updateTime: base.rec[k].t} : {exists: false}}))}, auth);
+    part.forEach(([k, j], n) => { base.rec[k] = {j, t: done.writeResults[n].updateTime}; }); keep();
+  }
+  return !wait;
+}
+let syncing = null, syncTimer, again = false;
+function sync() {
+  if (!login || memoryOnly) return;
+  if (syncing) { again = true; return syncing; }
+  const run = async () => {
+    for (let tries = 0; ; tries++) {
+      try { if (await syncOnce()) syncedAt = new Date(); syncState = ''; return; }
+      catch (e) {
+        if (!login) return;
+        if (e.status === 401) token = null;
+        if (tries < 3 && (e.status === 401 || ['FAILED_PRECONDITION', 'ALREADY_EXISTS', 'ABORTED'].includes(e.reason))) continue;
+        syncState = e.offline ? 'offline' : e.signedOut ? 'login' : e.full ? 'full' : 'error'; if (!e.offline) console.warn('sync', e); return;
+      }
+    }
+  };
+  // One browser tab at a time, because tabs share the same saved copy.
+  syncing = (navigator.locks ? navigator.locks.request('kostologio-sync', run) : run()).finally(() => {
+    syncing = null; showSync(); if (again) { again = false; syncSoon(); } });
+  return syncing;
+}
+const syncSoon = (ms = 1200) => { if (login) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, ms); } };
+const syncText = () => ({offline: 'Χωρίς σύνδεση. Θα συγχρονιστεί μόλις υπάρξει internet.', login: 'Χρειάζεται να συνδεθείτε ξανά.', full: 'Δεν υπάρχει χώρος σε αυτή τη συσκευή.', error: 'Ο συγχρονισμός απέτυχε. Θα ξαναδοκιμάσει μόνος του.'})[syncState]
+  ?? (syncedAt ? `Συγχρονίστηκε στις ${syncedAt.toLocaleTimeString('el', {hour: '2-digit', minute: '2-digit', hour12: false})}.` : 'Συγχρονισμός…');
+function showSync() {
+  $('#settings').classList.toggle('alert', !!syncState && syncState !== 'offline');
+  if ($('#syncinfo')) $('#syncinfo').textContent = syncText();
+}
+function loginDialog() {
+  openDialog(`<form class="stack" novalidate><h2>Συγχρονισμός συσκευών</h2><p>Συνδεθείτε με τον ίδιο λογαριασμό σε κάθε συσκευή. Όσα έχετε ήδη εδώ θα ενωθούν με τα κοινά δεδομένα.</p>
+    <label class="f">Email<input class="in" name="email" type="email" autocomplete="username" autocapitalize="off" value="${esc(login?.email ?? '')}"></label>
+    <label class="f">Κωδικός<input class="in" name="password" type="password" autocomplete="current-password"></label>
+    <p class="err" role="alert"></p><button type="button" class="link" id="forgot" style="text-align:left">Ξέχασα τον κωδικό</button>
+    <div class="foot" style="margin-top:0"><button type="button" class="btn" data-close>Άκυρο</button><button class="btn main">Σύνδεση</button></div></form>`);
+  const f = $('form', dlg), err = $('.err', f), el = f.elements; (el.email.value ? el.password : el.email).focus();
+  $('#forgot').onclick = async () => { const email = el.email.value.trim(); if (!email) { err.textContent = 'Γράψτε πρώτα το email.'; return el.email.focus(); }
+    try { await authCall('sendOobCode', {requestType: 'PASSWORD_RESET', email}); err.textContent = 'Αν υπάρχει λογαριασμός, στάλθηκε email για νέο κωδικό.'; } catch (e) { err.textContent = e.message; } };
+  f.onsubmit = async e => {
+    e.preventDefault(); const button = $('.main', f), email = el.email.value.trim();
+    if (!email || !el.password.value) return err.textContent = 'Συμπληρώστε email και κωδικό.';
+    button.disabled = true; err.textContent = '';
+    try {
+      const d = await authCall('signInWithPassword', {email, password: el.password.value, returnSecureToken: true});
+      login = {uid: d.localId, email, refresh: d.refreshToken}; token = {id: d.idToken, until: Date.now() + (d.expiresIn - 120) * 1000};
+      localStorage.setItem(AUTH_KEY, JSON.stringify(login)); syncState = '';
+      if (dlg.contains(f)) dlg.close(); await sync(); toast(syncState ? syncText() : 'Οι συσκευές συγχρονίζονται');
+    } catch (x) { err.textContent = x.message; button.disabled = false; }
+  };
+}
+function signOut() { login = token = null; syncState = ''; syncedAt = null; try { localStorage.removeItem(AUTH_KEY); } catch {} showSync(); }
+if (CLOUD.projectId) {
+  addEventListener('storage', e => { if (e.key === AUTH_KEY) { login = readJson(AUTH_KEY); token = null; showSync(); } });
+  document.addEventListener('visibilitychange', () => sync());
+  addEventListener('focus', () => syncSoon(100)); addEventListener('online', () => syncSoon(100));
+  dlg.addEventListener('close', () => syncSoon(400)); app.addEventListener('focusout', () => syncSoon());
+  setInterval(() => { if (!document.hidden) sync(); }, 20000);
 }
 
 /* ---------- autocomplete ---------- */
