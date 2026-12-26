@@ -193,6 +193,9 @@ legend{font-size:.88rem;color:var(--soft);padding:0;margin-bottom:6px}
 .checks label{display:flex;gap:7px;align-items:center;border:1px solid var(--field-line);border-radius:8px;padding:0 12px;min-height:42px;cursor:pointer}
 .checks label:has(:checked){background:var(--tint);border-color:var(--blue)}
 .checks input{accent-color:var(--blue);width:18px;height:18px;margin:0}
+.review li{display:grid;grid-template-columns:24px minmax(0,1fr) 88px;gap:8px;align-items:center;padding:6px 0;min-height:56px}
+.review [type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--blue)}
+.btn:disabled{opacity:.45;cursor:default}
 .err{color:var(--bad);font-size:.9rem}
 .err:empty{display:none}
 #toast{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:calc(77px + env(safe-area-inset-bottom));background:var(--ink);color:var(--on-ink);
@@ -456,6 +459,64 @@ function productDialog(p, preset = {}, done) {
   };
 }
 
+/* ---------- products from a written list ---------- */
+const UNIT_WORDS = {kg: 'kgr kg κιλα κιλο κιλ', g: 'gr g γρ γραμμαρια', l: 'lt l λιτρα λιτρο λτ', ml: 'ml', pc: 'τεμ τμχ τεμαχια τεμαχιο',
+  box: 'κιβ κιβωτια κιβωτιο', pack: 'συσκ συσκευασια συσκευασιες', tray: 'καρτελα καρτελες'};
+const unitWord = w => { w = norm(w).replace(/[.()]/g, '').replace(/σ$/, ''); return Object.keys(UNIT_WORDS).find(u => UNIT_WORDS[u].split(' ').some(x => norm(x).replace(/σ$/, '') === w)); };
+// "ΝΤΟΜΑΤΕΣ" becomes "Ντοματες". Names that already have small letters are left as written.
+const tidyName = n => { n = n.replace(/\s+/g, ' ').trim(); if (n === n.toUpperCase()) n = n.toLowerCase(); return n.charAt(0).toUpperCase() + n.slice(1); };
+// Reads "2 kgr ΛΕΜΟΝΙΑ", "ΦΙΛΕΤΑ (4) τεμ." and "Λεμόνια, κιλά".
+function readLine(line) {
+  const number = w => /^\(?\d+([.,/]\d+)?\)?$/.test(w);
+  let unit = null, qty = null, w = line.replace(/^\s*[•*–-]\s*/, '').replace(/,\s*(\S+)\s*$/, (m, u) => unitWord(u) ? ' ' + u : m)
+    .replace(/^(\d+(?:[.,/]\d+)?)([^\s\d.,/%]+)/, '$1 $2').split(/\s+/).filter(Boolean);
+  if (number(w[0] ?? '')) qty = parseNum(w.shift().replace(/[()]/g, ''));
+  if (qty != null && w.length > 1 && unitWord(w[0])) unit = unitWord(w.shift());
+  if (w.length > 1 && unitWord(w.at(-1))) unit = unitWord(w.pop());
+  if (w.length > 1 && number(w.at(-1)) && qty == null) qty = parseNum(w.pop().replace(/[()]/g, ''));
+  return {name: tidyName(w.join(' ')), qty, unit};
+}
+function listDialog(text = '') {
+  openDialog(`<form class="stack"><h2>Προσθήκη από λίστα</h2>
+    <label class="f">Ένα προϊόν σε κάθε γραμμή<textarea class="in" name="text" rows="9" placeholder="Λεμόνια, κιλά&#10;2 kgr ΝΤΟΜΑΤΕΣ&#10;ΑΓΓΟΥΡΙΑ τεμ.">${esc(text)}</textarea></label>
+    <p class="soft">Από τις ποσότητες κρατάμε μόνο τη μονάδα. Τις τιμές τις συμπληρώνετε μετά.</p><p class="err" role="alert"></p>
+    <div class="foot" style="margin-top:0"><button type="button" class="btn" data-close>Άκυρο</button><button class="btn main">Συνέχεια</button></div></form>`);
+  $('textarea', dlg).focus();
+  $('form', dlg).onsubmit = e => {
+    e.preventDefault();
+    const typed = $('textarea', dlg).value, items = typed.split('\n').map(readLine).filter(i => i.name);
+    if (!items.length) return $('.err', dlg).textContent = 'Γράψτε ή επικολλήστε τουλάχιστον ένα προϊόν.';
+    reviewList(items, typed);
+  };
+}
+function reviewList(items, typed) {
+  const seen = new Set(S.products.map(p => norm(p.name)));
+  items = items.map(i => { const old = seen.has(norm(i.name)); seen.add(norm(i.name)); return {...i, old}; });
+  dlg.close();
+  openDialog(`<form class="stack" novalidate><h2>Έλεγχος προϊόντων</h2><ul class="list review">${items.map(i => `<li>
+    <input type="checkbox" aria-label="Προσθήκη: ${esc(i.name)}"${i.old ? ' disabled' : ' checked'}>
+    ${i.old ? `<span>${esc(i.name)}</span><small class="soft">υπάρχει ήδη</small>` : `<input class="in" value="${esc(i.name)}" aria-label="Όνομα" autocomplete="off">
+    <select class="in" aria-label="Μονάδα: ${esc(i.name)}">${opts(Object.keys(UNITS), UNITS[i.unit] ? i.unit : 'pc')}</select>`}</li>`).join('')}</ul>
+    <p class="err" role="alert"></p>
+    <div class="foot" style="margin-top:0"><button type="button" class="btn" id="back">Πίσω</button><button class="btn main" id="addall"></button></div></form>`);
+  const rows = $$('.review li', dlg).filter(li => $('select', li));
+  const label = () => { const n = rows.filter(li => $('[type=checkbox]', li).checked).length; $('#addall').textContent = `Προσθήκη (${n})`; $('#addall').disabled = !n; };
+  $('form', dlg).onchange = label; label();
+  $('#back').onclick = () => { dlg.close(); listDialog(typed); };
+  $('form', dlg).onsubmit = e => {
+    e.preventDefault();
+    const names = new Set(S.products.map(p => norm(p.name))), add = [];
+    for (const li of rows) {
+      if (!$('[type=checkbox]', li).checked) continue;
+      const input = $('input.in', li), name = input.value.trim();
+      if (!name || names.has(norm(name))) { $('.err', dlg).textContent = name ? `Υπάρχει ήδη: ${name}` : 'Λείπει ένα όνομα.'; return input.focus(); }
+      names.add(norm(name)); add.push({id: uid(), name, unit: $('select', li).value, qty: 1, price: null, supplierIds: []});
+    }
+    dlg.close();
+    removeWithUndo(count(add.length, 'προϊόν προστέθηκε', 'προϊόντα προστέθηκαν'), () => S.products.push(...add));
+  };
+}
+
 function supplierDialog(s, done) {
   openDialog(`<form class="stack" novalidate><h2>${s ? 'Επεξεργασία προμηθευτή' : 'Νέος προμηθευτής'}</h2>
     <label class="f">Όνομα<input class="in" name="name" value="${esc(s?.name)}" autocomplete="off"></label>
@@ -670,7 +731,7 @@ const pages = {
   },
 
   products() {
-    app.innerHTML = header('Προϊόντα', 'product', S.products.length) + (S.products.length
+    app.innerHTML = header('Προϊόντα', 'product', S.products.length) + '<button class="link" data-act="from-list" style="margin-top:-10px">+ Προσθήκη από λίστα</button>' + (S.products.length
       ? '<input class="in" id="q" type="search" placeholder="Αναζήτηση" aria-label="Αναζήτηση προϊόντων" autocomplete="off" style="margin-bottom:12px"><div id="res"></div>'
       : emptyBox('Προσθέστε τα υλικά σας με μονάδα μέτρησης, ποσότητα και τιμή.', 'new-product', NEW.product, example()));
     if (!S.products.length) return;
@@ -881,7 +942,7 @@ app.addEventListener('click', e => {
   const id = b.dataset.id;
   ({'new-recipe': () => { const r = {id: uid(), name: '', portions: null, yieldQty: null, yieldUnit: 'g', lines: [], sizes: []}; S.recipes.push(r); fresh = ['recipes', r.id]; save(); location.hash = '#/recipes/' + r.id; setTimeout(() => $('#name')?.focus(), 50); },
     'new-product': () => productDialog(), 'edit-product': () => productDialog(get('products', id)),
-    'new-supplier': () => supplierDialog(), 'edit-supplier': () => supplierDialog(get('suppliers', id)),
+    'from-list': () => listDialog(), 'new-supplier': () => supplierDialog(), 'edit-supplier': () => supplierDialog(get('suppliers', id)),
     'new-order': () => newOrder(), 'order-from': () => newOrder(id), example: loadExample})[b.dataset.act]();
 });
 S = load(); render();
