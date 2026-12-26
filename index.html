@@ -203,6 +203,14 @@ legend{font-size:.88rem;color:var(--soft);padding:0;margin-bottom:6px}
 .btn:disabled{opacity:.45;cursor:default}
 #settings.alert{position:relative}
 #settings.alert::after{content:'';position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:var(--bad)}
+.tag.viber{background:#6a56e0;color:#fff}
+.tag.sms{background:#1b7f3f;color:#fff}
+.tag.email{background:#1f69b8;color:#fff}
+.list .group{padding:20px 0 6px;font-size:.85rem;font-weight:600;color:var(--soft)}
+.list .group:first-child{padding-top:4px}
+html{touch-action:manipulation}
+.list mark{background:var(--mark);color:inherit;border-radius:2px}
+.pavlova{display:block;margin:0 auto 14px}
 .err{color:var(--bad);font-size:.9rem}
 .err:empty{display:none}
 #toast{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:calc(77px + env(safe-area-inset-bottom));background:var(--ink);color:var(--on-ink);
@@ -269,8 +277,12 @@ const CHANNELS = {viber: 'Viber', email: 'Email', sms: 'SMS'};
 const DEFAULT_TEXT = 'Γεια σας, για το πρωί θα ήθελα:\n\n[παραγγελία]\n\nΕυχαριστώ πολύ!';
 const SLOT = /\[\s*παραγγελ[ιί]α\s*\]/i; // where the list of products goes
 const template = o => o?.text || S.text || DEFAULT_TEXT;
-const ordered = o => o.lines.filter(l => l.qty > 0).sort((a, b) => orderLineName(a).localeCompare(orderLineName(b), 'el'));
-const orderText = o => { const list = ordered(o).map(l => `${qtyUnit(l.qty, l.unit)} ${orderLineName(l)}`).join('\n');
+// Products of an order are kept together by tag (Μαναβική, Ξηρά…); those without a tag come last.
+const lineTag = l => get('products', l.productId)?.tag || '';
+const byTag = (a, b) => { const x = lineTag(a), y = lineTag(b); return !x - !y || x.localeCompare(y, 'el') || orderLineName(a).localeCompare(orderLineName(b), 'el'); };
+const allTags = () => [...new Map(['Μαναβική', 'Ξηρά', ...S.products.map(p => p.tag).filter(Boolean)].map(t => [norm(t), t]).reverse()).values()].sort((a, b) => a.localeCompare(b, 'el'));
+const ordered = o => o.lines.filter(l => l.qty > 0).sort(byTag);
+const orderText = o => { const list = ordered(o).map((l, i, all) => `${i && lineTag(l) !== lineTag(all[i - 1]) ? '\n' : ''}${qtyUnit(l.qty, l.unit)} ${orderLineName(l)}`).join('\n');
   return o.plain ? list : template(o).replace(SLOT, () => list); };
 // Greek numbers written without a country code get +30, which Viber needs.
 function intlPhone(p) { p = p.replace(/[^\d+]/g, '').replace(/^00/, '+'); return /^[26]\d{9}$/.test(p) ? '+30' + p : p; }
@@ -282,12 +294,13 @@ function channelLink(c, s, o) {
   // "forward" is Viber's official way: the text is always filled in, but Viber asks whom to send it to.
   return c === 'viber' && phone ? `viber://chat?number=${encodeURIComponent(phone)}&draft=${text}` : `viber://forward?text=${text}`;
 }
-const tags = s => s.channels.map(c => `<span class="tag">${CHANNELS[c]}</span>`).join('');
+const tags = s => s.channels.map(c => `<span class="tag ${c}">${CHANNELS[c]}</span>`).join('');
 
 /* ---------- storage: everything goes through load()/save() so an online database can replace it later ---------- */
 const KEY = 'kostologio';
 // logo is empty (built-in logo) or an uploaded picture as a data: address.
-const blank = () => ({v: 1, logo: '', text: '', plain: false, products: [], suppliers: [], recipes: [], orders: []});
+const FIRST_PAVLOVA = '2026-10-14';
+const blank = () => ({v: 1, logo: '', text: '', plain: false, pavlova: FIRST_PAVLOVA, products: [], suppliers: [], recipes: [], orders: []});
 let S = blank(), memoryOnly = false;
 
 // Accepts stored or imported data and forces it into the expected shape. Throws if it is not our data.
@@ -300,10 +313,10 @@ function clean(d) {
   const arr = x => Array.isArray(x) ? x.filter(i => i && typeof i === 'object') : [];
   const o = blank();
   if (/^data:image\/(png|jpeg|webp|svg\+xml)[;,]/.test(t(d.logo))) o.logo = d.logo;
-  o.text = t(d.text); o.plain = d.plain === true;
+  o.text = t(d.text); o.plain = d.plain === true; if (/^\d{4}-\d\d-\d\d$/.test(d.pavlova) && Date.parse(d.pavlova)) o.pavlova = d.pavlova;
   o.suppliers = arr(d.suppliers).map(s => ({id: id(s.id), name: t(s.name), phone: t(s.phone), email: t(s.email),
     channels: Object.keys(CHANNELS).filter(c => Array.isArray(s.channels) && s.channels.includes(c))}));
-  o.products = arr(d.products).map(p => ({id: id(p.id), name: t(p.name), unit: UNITS[p.unit] ? p.unit : 'pc', orderUnit: ORDER_UNITS[p.orderUnit] ? p.orderUnit : '', qty: n(p.qty), price: n(p.price),
+  o.products = arr(d.products).map(p => ({id: id(p.id), name: t(p.name), unit: UNITS[p.unit] ? p.unit : 'pc', orderUnit: ORDER_UNITS[p.orderUnit] ? p.orderUnit : '', tag: t(p.tag).trim(), qty: n(p.qty), price: n(p.price),
     supplierIds: (Array.isArray(p.supplierIds) ? p.supplierIds : []).filter(i => o.suppliers.some(s => s.id === i))}));
   o.recipes = arr(d.recipes).map(r => ({id: id(r.id), name: t(r.name), portions: n(r.portions),
     yieldQty: n(r.yieldQty), yieldUnit: UNITS[r.yieldUnit] ? r.yieldUnit : 'g',
@@ -425,8 +438,12 @@ function productDialog(p, preset = {}, done) {
       <label class="f">Τιμή €<input class="in q" name="price" inputmode="decimal" value="${inNum(d.price)}" autocomplete="off"></label>
     </div><p class="soft" id="up" style="margin-top:6px"></p></div>
     <label class="f">Μονάδα στις παραγγελίες<select class="in" name="orderUnit">${opts(Object.keys(ORDER_UNITS), p ? orderUnitOf(p) : d.orderUnit || ({g: 'kg', ml: 'l'}[d.unit] ?? d.unit))}</select></label>
+    <fieldset><legend>Ετικέτα</legend>
+      <div class="checks">${['', ...allTags()].map(t => `<label><input type="radio" name="tag" value="${esc(t)}"${norm(t) === norm(d.tag) ? ' checked' : ''}>${esc(t || 'Καμία')}</label>`).join('')}</div>
+      <input class="in" name="newtag" placeholder="Νέα ετικέτα (προαιρετικό)" aria-label="Νέα ετικέτα" autocomplete="off">
+    </fieldset>
     <fieldset><legend>Προμηθευτές</legend>
-      <div class="checks">${[...S.suppliers].sort(byName).map(s => check(s, d.supplierIds.includes(s.id))).join('')}</div>
+      <div class="checks" id="sups">${[...S.suppliers].sort(byName).map(s => check(s, d.supplierIds.includes(s.id))).join('')}</div>
       <input class="in" name="newsup" placeholder="Νέος προμηθευτής (προαιρετικό)" aria-label="Νέος προμηθευτής" autocomplete="off">
     </fieldset>
     <p class="err" role="alert"></p>
@@ -450,14 +467,15 @@ function productDialog(p, preset = {}, done) {
     if (Number.isNaN(v.qty) || v.qty === 0) return err('Η ποσότητα πρέπει να είναι αριθμός μεγαλύτερος από 0.', el.qty);
     if (Number.isNaN(v.price)) return err('Η τιμή πρέπει να είναι αριθμός.', el.price);
     if (v.price != null && v.qty == null) return err('Σε ποια ποσότητα αντιστοιχεί η τιμή;', el.qty);
-    const supplierIds = $$('.checks input:checked', f).map(i => i.value), ns = el.newsup.value.trim();
+    const supplierIds = $$('#sups input:checked', f).map(i => i.value), ns = el.newsup.value.trim();
     if (ns) {
       let s = S.suppliers.find(x => norm(x.name) === norm(ns));
       if (!s) S.suppliers.push(s = {id: uid(), name: ns, phone: '', email: '', channels: []});
       if (!supplierIds.includes(s.id)) supplierIds.push(s.id);
     }
+    const nt = el.newtag.value.trim(), tag = nt ? allTags().find(t => norm(t) === norm(nt)) ?? nt : el.tag.value;
     const target = p ? get('products', p.id) ?? p : {id: uid()};
-    Object.assign(target, {name, ...v, orderUnit: el.orderUnit.value, supplierIds});
+    Object.assign(target, {name, ...v, orderUnit: el.orderUnit.value, tag, supplierIds});
     if (!S.products.includes(target)) S.products.push(target);
     save(); dlg.close();
     if (done) done(target); else render();
@@ -650,7 +668,7 @@ function listDialog(mode, text = '', extra = {}) {
 
 // Order units say how a product is bought, cost units how it is weighed in recipes.
 const costUnit = u => UNITS[u] ? {g: 'kg', ml: 'l'}[u] ?? u : u === 'tray' ? 'pc' : 'kg';
-const newProduct = (name, unit, orderUnit = '') => ({id: uid(), name, unit, orderUnit, qty: 1, price: null, supplierIds: []});
+const newProduct = (name, unit, orderUnit = '') => ({id: uid(), name, unit, orderUnit, tag: '', qty: 1, price: null, supplierIds: []});
 const reviewFoot = '<p class="err" role="alert"></p><div class="foot" style="margin-top:0"><button type="button" class="btn" id="back">Πίσω</button><button class="btn main" id="addall"></button></div>';
 const written = i => i.written ? `<small class="soft">${esc(i.written)}</small>` : '';
 const picked = li => $('[type=checkbox]', li).checked;
@@ -945,7 +963,7 @@ let login = CLOUD.projectId ? readJson(AUTH_KEY) : null, token = null, syncState
 const LISTS_KEPT = ['suppliers', 'products', 'recipes', 'orders'];
 function toRecords(s, gemini) {
   const m = new Map(LISTS_KEPT.flatMap(k => s[k].map(x => [k + '_' + x.id, x])));
-  return m.set('settings', {text: s.text, plain: s.plain}).set('logo', {logo: s.logo}).set('gemini', {key: gemini});
+  return m.set('settings', {text: s.text, plain: s.plain, pavlova: s.pavlova}).set('logo', {logo: s.logo}).set('gemini', {key: gemini});
 }
 function fromRecords(m) {
   const s = {...blank(), ...m.get('settings'), ...m.get('logo')};
@@ -1184,12 +1202,23 @@ const header = (t, what, any) => `<div class="head"><h1>${t}</h1>${any ? `<butto
 
 const pages = {
   recipes() {
-    const list = [...S.recipes].sort(byName);
-    app.innerHTML = header('Συνταγές', 'recipe', list.length) + listLink('recipe') + (list.length ? `<ul class="list">${list.map(r => {
-      const c = recipeCost(r), pp = per(c.total, r.portions);
-      return `<li><a class="item" href="#/recipes/${esc(r.id)}"><span><b>${esc(r.name || 'Χωρίς όνομα')}</b><small>${count(r.lines.length, 'υλικό', 'υλικά')}${r.sizes.length ? ' · ' + count(r.sizes.length, 'μέγεθος', 'μεγέθη') : ''}${c.missing ? ' · <span class="issue" style="display:inline">ελλιπές κόστος</span>' : ''}</small></span>
-        <span class="r num"><b>${eur(c.total)}</b><small>${pp == null ? '' : eur(pp) + ' / μερίδα'}</small></span></a></li>`; }).join('')}</ul>`
+    const any = S.recipes.length;
+    app.innerHTML = header('Συνταγές', 'recipe', any) + listLink('recipe') + (any
+      ? '<input class="in" id="q" type="search" placeholder="Αναζήτηση συνταγής ή υλικού" aria-label="Αναζήτηση συνταγής ή υλικού" autocomplete="off" enterkeyhint="go" style="margin-bottom:12px"><div id="res"></div>'
       : emptyBox('Φτιάξτε μια συνταγή για να δείτε το κόστος της.', 'new-recipe', NEW.recipe, example()));
+    if (!any) return;
+    const show = () => {
+      const text = $('#q').value.trim(), q = norm(text), named = q ? search(S.recipes, q) : [...S.recipes].sort(byName);
+      const hit = r => q && !named.includes(r) ? r.lines.map(lineName).find(n => norm(n).includes(q)) : ''; // recipes that contain the ingredient
+      const list = [...named, ...S.recipes.filter(hit).sort(byName)];
+      $('#res').innerHTML = (list.length ? `<ul class="list">${list.map(r => {
+        const c = recipeCost(r), pp = per(c.total, r.portions), via = hit(r);
+        return `<li><a class="item" href="#/recipes/${esc(r.id)}"><span><b>${r.name ? highlight(r.name, q) : 'Χωρίς όνομα'}</b><small>${via ? 'με ' + highlight(via, q) + ' · ' : ''}${count(r.lines.length, 'υλικό', 'υλικά')}${r.sizes.length ? ' · ' + count(r.sizes.length, 'μέγεθος', 'μεγέθη') : ''}${c.missing ? ' · <span class="issue" style="display:inline">ελλιπές κόστος</span>' : ''}</small></span>
+          <span class="r num"><b>${eur(c.total)}</b><small>${pp == null ? '' : eur(pp) + ' / μερίδα'}</small></span></a></li>`; }).join('')}</ul>` : '')
+        + (q && !S.recipes.some(r => norm(r.name) === q) ? `<button class="link" data-act="new-recipe" data-name="${esc(text)}">+ Νέα συνταγή «${esc(text)}»</button>` : '');
+    };
+    $('#q').oninput = show; show();
+    $('#q').onkeydown = e => { if (e.key === 'Enter') { const a = $('#res a'); if ($('#q').value.trim() && a) go(a.hash); } };
   },
 
   products() {
@@ -1198,7 +1227,7 @@ const pages = {
       : emptyBox('Προσθέστε τα υλικά σας με μονάδα μέτρησης, ποσότητα και τιμή.', 'new-product', NEW.product, example()));
     if (!S.products.length) return;
     const show = () => { const list = search(S.products, norm($('#q').value));
-      $('#res').innerHTML = list.length ? `<ul class="list">${list.map(p => `<li><button class="item" data-act="edit-product" data-id="${esc(p.id)}"><span><b>${esc(p.name)}</b><small>${
+      $('#res').innerHTML = list.length ? `<ul class="list">${list.map(p => `<li><button class="item" data-act="edit-product" data-id="${esc(p.id)}"><span><b>${esc(p.name)}</b><small>${p.tag ? esc(p.tag) + ' · ' : ''}${
         esc(p.supplierIds.map(i => get('suppliers', i)?.name).filter(Boolean).join(', ') || 'Χωρίς προμηθευτή')}</small></span><span class="r num"><b>${p.price == null ? 'Χωρίς τιμή' : eur(p.price)}</b><small>${
         p.qty ? qtyUnit(p.qty, p.unit) : unitName(p.unit)}</small></span></button></li>`).join('')}</ul>` : '<p class="soft">Κανένα προϊόν δεν ταιριάζει.</p>'; };
     $('#q').oninput = show; show();
@@ -1321,10 +1350,11 @@ const pages = {
     const sup = get('suppliers', o.supplierId), channels = sup?.channels ?? [];
     // Every product of the supplier has a row. One joins the order when it gets a quantity; blank rows are left out of the message.
     const rows = [...o.lines, ...S.products.filter(p => sup && p.supplierIds.includes(sup.id) && !o.lines.some(l => l.productId === p.id))
-      .map(p => ({id: uid(), productId: p.id, name: p.name, qty: null, unit: orderUnitOf(p)}))].sort((x, y) => orderLineName(x).localeCompare(orderLineName(y), 'el'));
+      .map(p => ({id: uid(), productId: p.id, name: p.name, qty: null, unit: orderUnitOf(p)}))].sort(byTag);
+    const grouped = rows.some(lineTag);
     app.innerHTML = `<a class="link" href="#/orders">‹ Παραγγελίες</a>
       <div class="head"><h1>${esc(orderSupplier(o))}</h1><div class="row"><input class="in" type="date" id="date" value="${esc(o.date)}" aria-label="Ημερομηνία" style="width:auto"></div></div>
-      ${rows.length ? `<ul class="list order-lines">${rows.map(l => { const n = esc(orderLineName(l)); return `<li class="line" data-line="${esc(l.id)}"><span class="name">${n}</span>
+      ${rows.length ? `<ul class="list order-lines">${rows.map((l, i) => { const n = esc(orderLineName(l)); return `${grouped && (!i || lineTag(l) !== lineTag(rows[i - 1])) ? `<li class="group">${esc(lineTag(l) || 'Χωρίς ετικέτα')}</li>` : ''}<li class="line" data-line="${esc(l.id)}"><span class="name">${n}</span>
         <input class="in q" inputmode="decimal" value="${inNum(l.qty)}" aria-label="Ποσότητα: ${n}" autocomplete="off" enterkeyhint="next">
         <select class="in" aria-label="Μονάδα: ${n}">${opts(Object.keys(ORDER_UNITS), l.unit)}</select></li>`; }).join('')}</ul>` : '<p class="soft">Αυτός ο προμηθευτής δεν έχει προϊόντα ακόμα. Προσθέστε το πρώτο παρακάτω.</p>'}
       ${comboHtml(rows.length ? 'Άλλο προϊόν…' : 'Γράψτε προϊόν…')}
@@ -1384,6 +1414,32 @@ const pages = {
   },
 };
 
+/* ---------- days since the last pavlova: five quick taps on empty space ---------- */
+const PAVLOVA = `<svg class="pavlova" viewBox="0 0 160 112" width="160" height="112" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
+  <ellipse cx="80" cy="98" rx="70" ry="8" fill="#a9c9e4"/><ellipse cx="80" cy="95" rx="70" ry="8" fill="#d6e7f5"/>
+  <path d="M27 90c-9-7-8-18 1-22-3-9 7-16 15-12 5-7 15-7 19-2 8-6 28-6 36 0 4-5 14-5 19 2 8-4 18 3 15 12 9 4 10 15 1 22-20 9-86 9-106 0z" fill="#fdf3e4" stroke="#dcc3a0" stroke-width="2"/>
+  <path d="M46 66c-2 8-2 15 1 22M64 63c-2 9-1 18 1 27M96 63c2 9 1 18-1 27M114 66c2 8 2 15-1 22" fill="none" stroke="#ead5b6" stroke-width="2"/>
+  <path d="M38 57c-3-8 6-14 13-11 4-9 15-10 21-5 6-5 18-5 23 1 7-4 17-1 18 5 8-1 13 6 9 11-4 4-9 2-12 5-4 5-10 5-13 0-5 4-11 4-15 0-5 5-12 5-16 0-5 3-11 3-14-1-5 2-12 0-14-5z" fill="#fffdf9" stroke="#e3d6c4" stroke-width="2"/>
+  <path d="M62 47c-9-3-12-12-8-19 7 0 15 4 17 12 0 4-4 8-9 7z" fill="#dc4a4a"/><path d="M52 29c2-4 6-5 9-4-1 4-4 6-9 4z" fill="#5f9a56"/>
+  <path d="M98 47c9-3 12-12 8-19-7 0-15 4-17 12 0 4 4 8 9 7z" fill="#dc4a4a"/><path d="M108 29c-2-4-6-5-9-4 1 4 4 6 9 4z" fill="#5f9a56"/>
+  <g fill="#fff" opacity=".75"><circle cx="59" cy="35" r="1.2"/><circle cx="63" cy="41" r="1.2"/><circle cx="101" cy="35" r="1.2"/><circle cx="97" cy="41" r="1.2"/></g>
+  <circle cx="80" cy="41" r="8" fill="#47598f"/><circle cx="77.5" cy="38" r="2" fill="#93a3d4"/><circle cx="45" cy="50" r="5.5" fill="#47598f"/><circle cx="43.5" cy="48" r="1.5" fill="#93a3d4"/><circle cx="116" cy="51" r="5.5" fill="#47598f"/><circle cx="114.5" cy="49" r="1.5" fill="#93a3d4"/>
+  <path d="M80 32c-1-8 3-14 10-15 1 8-3 14-10 15zM80 32c1-7-3-12-9-13-1 7 3 12 9 13z" fill="#6fae64"/></svg>`;
+function pavlovaDialog() {
+  const days = Math.max(0, Math.round((Date.parse(today()) - Date.parse(S.pavlova)) / 864e5));
+  getSelection()?.removeAllRanges(); // quick clicks also select text
+  openDialog(`${PAVLOVA}<h2 style="text-align:center">${count(days, 'ημέρα', 'ημέρες')} από την τελευταία Πάβλοβα</h2><div class="foot"><button class="btn" id="made">Μόλις έφτιαξα!</button><button class="btn main" data-close>Εντάξει</button></div>`);
+  $('#made').onclick = () => { S.pavlova = today(); save(); dlg.close(); };
+}
+let taps = 0, lastTap = 0, tapTimer;
+// pointerup, because iPhones send no click for empty space. The popup waits until the tapping stops, so the last taps cannot press its buttons.
+document.addEventListener('pointerup', e => {
+  if (dlg.open || e.target.closest?.('a,button,input,select,textarea,label,summary,nav,dialog,#sug,#toast')) { taps = 0; return clearTimeout(tapTimer); }
+  taps = e.timeStamp - lastTap < 600 ? taps + 1 : 1; lastTap = e.timeStamp;
+  clearTimeout(tapTimer);
+  if (taps >= 5) tapTimer = setTimeout(() => { taps = 0; if (!dlg.open) pavlovaDialog(); }, 450);
+});
+
 /* ---------- routing ---------- */
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 function render() {
@@ -1401,7 +1457,7 @@ addEventListener('hashchange', () => { if (dlg.open) dlg.close(); render(); scro
 app.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.id;
-  ({'new-recipe': () => { const r = {id: uid(), name: '', portions: null, yieldQty: null, yieldUnit: 'g', lines: [], sizes: []}; S.recipes.push(r); fresh = ['recipes', r.id]; save(); location.hash = '#/recipes/' + r.id; setTimeout(() => $('#name')?.focus(), 50); },
+  ({'new-recipe': () => { const r = {id: uid(), name: b.dataset.name ?? '', portions: null, yieldQty: null, yieldUnit: 'g', lines: [], sizes: []}; S.recipes.push(r); fresh = ['recipes', r.id]; save(); location.hash = '#/recipes/' + r.id; setTimeout(() => $('#name')?.focus(), 50); },
     'new-product': () => productDialog(), 'edit-product': () => productDialog(get('products', id)),
     'from-list': () => listDialog(b.dataset.mode), 'new-supplier': () => supplierDialog(), 'edit-supplier': () => supplierDialog(get('suppliers', id)),
     'new-order': () => newOrder(), 'order-from': () => newOrder(id), example: loadExample})[b.dataset.act]();
