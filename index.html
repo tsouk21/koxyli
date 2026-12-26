@@ -885,7 +885,7 @@ app.addEventListener('click', e => {
     'new-order': () => newOrder(), 'order-from': () => newOrder(id), example: loadExample})[b.dataset.act]();
 });
 S = load(); render();
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).catch(() => {});
 </script>
 </body>
 </html>
