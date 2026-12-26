@@ -915,7 +915,7 @@ function loadExample() {
 
 /* ---------- sync between devices (Firebase: Firestore + email login, plain REST) ---------- */
 // These two values only name the project; they are not secrets. Access is decided by the login and by firestore.rules.
-const CLOUD = {projectId: '', apiKey: ''};
+const CLOUD = {projectId: 'koxyli', apiKey: 'AIzaSyBMJDenTqVTgGOta17nzswE-vqXJcVYajA'};
 const AUTH_KEY = 'kostologio-login', BASE_KEY = 'kostologio-base';
 const readJson = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
