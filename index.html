@@ -253,8 +253,9 @@ function channelLink(c, s, o) {
   const text = encodeURIComponent(orderText(o)), phone = intlPhone(s.phone);
   if (c === 'email') return `mailto:${encodeURIComponent(s.email).replace(/%40/g, '@')}?subject=${encodeURIComponent('Παραγγελία ' + dateFmt(o.date))}&body=${text.replace(/%0A/g, '%0D%0A')}`;
   if (c === 'sms') return `sms:${phone}?&body=${text}`;
-  // Viber opens the supplier's chat but takes no text there, so the text is copied for pasting. With no number it asks whom to send to.
-  return phone ? `viber://chat?number=${encodeURIComponent(phone)}` : `viber://forward?text=${text}`;
+  // "draft" fills the text into the supplier's chat but is undocumented, so the text is also copied in case Viber ignores it.
+  // "forward" is Viber's official way: the text is always filled in, but Viber asks whom to send it to.
+  return c === 'viber' && phone ? `viber://chat?number=${encodeURIComponent(phone)}&draft=${text}` : `viber://forward?text=${text}`;
 }
 const tags = s => s.channels.map(c => `<span class="tag">${CHANNELS[c]}</span>`).join('');
 
@@ -779,6 +780,7 @@ const pages = {
         <div class="row" style="justify-content:space-between"><label class="switch"><input type="checkbox" role="switch" id="wrap"${o.plain ? '' : ' checked'}>Συνοδευτικό κείμενο</label>
         <button class="link" id="edittext"${o.plain ? ' hidden' : ''}>Επεξεργασία κειμένου</button></div>
         <div class="row" style="margin-top:8px">${channels.map(c => `<a class="btn main send" data-c="${c}">${CHANNELS[c]}</a>`).join('')}${navigator.share ? '<button class="btn" id="share">Κοινή χρήση</button>' : ''}</div>
+        ${channels.includes('viber') && sup.phone ? '<p class="soft" style="margin-top:10px">Το Viber άνοιξε χωρίς κείμενο; Κάντε επικόλληση ή <a class="link send" style="padding:0" data-c="forward">διαλέξτε εσείς την επαφή</a>.</p>' : ''}
         ${sup && !channels.length ? `<p class="soft" style="margin-top:8px">Για αποστολή με ένα πάτημα, <a class="link" style="padding:0" href="#/suppliers/${esc(sup.id)}">επιλέξτε Viber, email ή SMS στον προμηθευτή</a>.</p>` : ''}` : ''}
       <div class="end"><button class="btn bad" id="del">Διαγραφή παραγγελίας</button></div>`;
     const update = () => { if (!o.lines.length) return; $('#msg').textContent = orderText(o); $$('.send').forEach(a => a.href = channelLink(a.dataset.c, sup, o)); };
@@ -800,7 +802,7 @@ const pages = {
     if ($('#edittext')) $('#edittext').onclick = () => textDialog(o);
     // Real links, so the phone opens the app directly.
     $$('.send').forEach(a => a.onclick = e => { if (!ready()) return e.preventDefault();
-      if (a.dataset.c === 'viber' && sup.phone) copyText(orderText(o)).then(ok => toast(ok ? 'Αντιγράφηκε. Κάντε επικόλληση στο Viber.' : 'Η αντιγραφή δεν έγινε. Αντιγράψτε το κείμενο από το μήνυμα.')); });
+      if (a.dataset.c === 'viber' && sup.phone) copyText(orderText(o)).then(ok => toast(ok ? 'Το κείμενο αντιγράφηκε' : 'Η αντιγραφή δεν έγινε. Αντιγράψτε το κείμενο από το μήνυμα.')); });
     update();
     const known = !!sup;
     const add = p => { let l = o.lines.find(x => x.productId === p.id);
